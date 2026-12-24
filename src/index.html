@@ -2,11 +2,17 @@
 <html lang="it">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Simulatore spaziale</title>
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; overflow: hidden; background: #03040a; color: #dfe6f5; font: 13px/1.45 system-ui, sans-serif; touch-action: none; }
+  body { margin: 0; overflow: hidden; background: #03040a; color: #dfe6f5; font: 13px/1.45 system-ui, sans-serif; overscroll-behavior: none; }
+  /* i gesti sono bloccati solo sulle scene: i pannelli devono poter scorrere */
+  canvas { touch-action: none; }
+  html, body { width: 100%; height: 100%; }
+  #view { position: fixed; inset: 0; overflow: hidden; }
+  #view canvas, #rocketCanvas, #planetCanvas { width: 100% !important; height: 100% !important; }
+  button { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   canvas { display: block; }
   button, select, input { font: inherit; color: inherit; background: #182036; border: 1px solid #34416a; border-radius: 6px; padding: 4px 9px; }
   button { cursor: pointer; }
@@ -37,14 +43,49 @@
   .card { display: flex; gap: 6px; margin: 6px 0; border-top: 1px solid #26304f; padding-top: 6px; }
   .card canvas { flex: none; width: 80px; height: 60px; background: #111830; border-radius: 6px; }
   [hidden] { display: none !important; }
-  #menu { display: none; }
-  @media (max-width: 720px) {
-    #menu { display: inline-block; }
-    #left, #right, #right.wide { display: none; width: min(48vw, 250px); font-size: 12px; }
-    body.open #left, body.open #right { display: block; }
-    #tabs { font-size: 12px; max-width: calc(100vw - 8px); overflow-x: auto; }
-    #tabs button { padding: 4px 7px; }
-    .card { display: block; }
+  #foot { display: contents; }
+  #dock, #sheetBtns, #hud { display: none; }
+
+  /* ---------- telefono ---------- */
+  body.phone { font-size: 15px; }
+  body.phone button, body.phone select, body.phone input:not([type=range]):not([type=checkbox]) { min-height: 42px; font-size: 16px; }
+  body.phone input[type=range] { width: 100%; height: 36px; margin: 0; }
+  body.phone input[type=checkbox] { width: 22px; height: 22px; vertical-align: middle; }
+  body.phone .panel { border-radius: 14px; }
+  body.phone #tabs { top: calc(6px + env(safe-area-inset-top)); left: 6px; right: 6px; transform: none; padding: 5px; }
+  body.phone #tabs button { flex: 1; padding: 4px 2px; font-size: 14px; }
+  body.phone #helpBtn { flex: 0 0 42px; }
+  body.phone #foot { display: flex; flex-direction: column; gap: 6px; position: fixed; left: 6px; right: 6px; bottom: calc(6px + env(safe-area-inset-bottom)); z-index: 4; }
+  body.phone #bottom { position: static; transform: none; width: auto; max-width: none; flex-wrap: nowrap; padding: 5px 8px; }
+  body.phone #speed { flex: 1; min-width: 50px; }
+  body.phone #clock { font-size: 11px; line-height: 1.25; max-width: 34%; }
+  body.phone #sheetBtns { display: flex; gap: 6px; }
+  body.phone #sheetBtns button { flex: 1; background: rgba(24,32,54,.95); }
+  body.phone #sheetBtns button.on { background: #2b3b66; }
+  body.phone #dock:not(:empty) { display: block; }
+  body.phone #dock { background: rgba(10,14,28,.8); border: 1px solid #26304f; border-radius: 14px; padding: 6px 8px; }
+  body.phone #dock .row { margin: 4px 0; flex-wrap: nowrap; }
+  body.phone #dock button { flex: 1; padding: 4px 2px; font-size: 14px; }
+  body.phone #dock select { flex: 1; }
+  body.phone #dock label { display: flex; align-items: center; gap: 8px; margin: 0; }
+  body.phone #dock small { display: none; }
+  body.phone #left, body.phone #right, body.phone #right.wide { display: none; top: auto; left: 6px; right: 6px; width: auto; bottom: calc(var(--foot, 120px) + 12px + env(safe-area-inset-bottom)); max-height: 48vh; max-height: 48dvh; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  body.phone[data-sheet=left] #left, body.phone[data-sheet=right] #right { display: block; }
+  body.phone[data-sheet=left] #dock, body.phone[data-sheet=right] #dock { display: none; }
+  body.phone #hud:not(:empty) { display: block; position: fixed; top: calc(68px + env(safe-area-inset-top)); left: 6px; right: 6px; z-index: 3; pointer-events: none; font-size: 13px; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+  body.phone[data-sheet=left] #hud, body.phone[data-sheet=right] #hud { display: none; }
+  body.phone #toast { top: calc(68px + env(safe-area-inset-top)); width: max-content; }
+  body.phone .label { font-size: 12px; }
+  body.phone .card canvas { width: 96px; height: 72px; }
+  body.phone #help { top: calc(66px + env(safe-area-inset-top)) !important; max-height: 72dvh !important; }
+
+  /* telefono in orizzontale: pannello di lato */
+  @media (orientation: landscape) {
+    body.phone #tabs { right: auto; width: 380px; }
+    body.phone #foot { left: auto; width: 330px; }
+    body.phone #left, body.phone #right, body.phone #right.wide { top: calc(64px + env(safe-area-inset-top)); left: 6px; right: auto; width: 320px; bottom: 6px; max-height: none; }
+    body.phone #dock small { display: none; }
+    body.phone #hud { left: auto !important; width: 330px; top: 6px !important; }
   }
 </style>
 </head>
@@ -59,7 +100,6 @@
   <button data-tab="rocket">Razzi</button>
   <button data-tab="planet">Pianeti</button>
   <button id="helpBtn">?</button>
-  <button id="menu">☰</button>
 </nav>
 
 <aside class="panel" id="left">
@@ -116,11 +156,13 @@
       <label>Spinta per tocco<select id="dv">
         <option value="0.05">50 m/s</option><option value="0.5" selected>500 m/s</option><option value="3">3 km/s</option><option value="15">15 km/s</option>
       </select></label>
+      <div id="burnHome"><div id="burns">
       <div class="row">
         <button data-burn="pro">Avanti (W)</button><button data-burn="retro">Frena (S)</button>
         <button data-burn="out">Fuori (D)</button><button data-burn="in">Dentro (A)</button>
         <button data-burn="up">Su (E)</button><button data-burn="down">Giù (Q)</button>
       </div>
+      </div></div>
       <div class="row"><button id="autoCirc">Autopilota: orbita circolare</button></div>
       <div id="shipInfo"></div>
       <h3>Missioni</h3><ul id="missions"></ul>
@@ -129,25 +171,34 @@
   <div data-for="planet" hidden id="pInfo"></div>
   <div data-for="galaxy" hidden><div id="starInfo">Tocca una stella.</div></div>
   <div data-for="rocket" hidden>
-    <div id="telemetry"></div>
+    <div id="telemetryHome"><div id="telemetry"></div></div>
+    <ul id="goals"></ul>
+    <div id="flightHome"><div id="flight">
     <label>Potenza<input type="range" id="rThrottle" min="0" max="100" value="0"></label>
     <div class="row"><button id="rLeft">◀</button><button id="rRight">▶</button><button id="rStage">Sgancia stadio</button><button id="rChute">Paracadute</button></div>
     <div class="row"><button id="rAuto">Autopilota</button><button id="rWarp">Tempo ×1</button><button id="rReset">Ricomincia</button></div>
     <small>↑↓ potenza · ←→ direzione · Spazio stadio · P paracadute</small>
+    </div></div>
   </div>
 </aside>
 
+<div id="hud"></div>
+<div id="foot">
+<div id="dock"></div>
 <div class="panel" id="bottom">
   <button id="reverse" title="Inverti il tempo">⏪</button>
   <button id="pause" title="Pausa">⏸</button>
   <input type="range" id="speed" min="-4" max="3.3" step="0.05" value="0.7" title="Velocità del tempo">
   <span id="clock"></span>
 </div>
+<div id="sheetBtns"><button id="openLeft">☰ Comandi</button><button id="openRight">ⓘ Dettagli</button></div>
+</div>
 
 <div class="panel" id="help" hidden style="top:70px;left:50%;transform:translateX(-50%);width:min(460px,92vw);max-height:75vh;overflow:auto;z-index:6">
   <b>Come si usa</b>
   <ul>
-    <li>Trascina per ruotare, rotella o due dita per lo zoom, clic su un corpo per seguirlo.</li>
+    <li>Trascina per ruotare, rotella o due dita per lo zoom, clic o tocco su un corpo per seguirlo.</li>
+    <li>Sul telefono: <b>Comandi</b> e <b>Dettagli</b> aprono i pannelli; tocca di nuovo per chiuderli.</li>
     <li><b>Spazio</b>: cambia data, scegli uno scenario, crea pianeti, stelle e buchi neri, cambia massa e velocità.</li>
     <li><b>Invecchia</b> una stella due volte: gigante rossa, poi supernova o nana bianca.</li>
     <li><b>Astronave</b>: parte in orbita terrestre; dai spinte e completa le missioni. Rallenta il tempo quando manovri.</li>

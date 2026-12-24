@@ -3,6 +3,12 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { AU_KM, radiusAU } from './physics.js';
 import { random } from './data.js';
 
+// Sposta l'immagine verso l'alto di metà dello spazio coperto dai comandi.
+export function shiftView(cam, inset = 0) {
+  if (inset > 0) cam.setViewOffset(innerWidth, innerHeight, 0, inset / 2, innerWidth, innerHeight);
+  else if (cam.view) cam.clearViewOffset();
+}
+
 // eclittica (z in alto) → three.js (y in alto)
 export const toView = (x, y, z, v = new THREE.Vector3()) => v.set(x, z, -y);
 
@@ -160,7 +166,7 @@ export class View {
 
   resize() {
     const w = innerWidth, h = innerHeight;
-    this.renderer.setSize(w, h);
+    this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     const pr = this.renderer.getPixelRatio();
@@ -304,6 +310,7 @@ export class View {
     if (focus) toView(focus.x, focus.y, focus.z, this.origin);
     const O = this.origin, cam = this.camera;
     this.controls.update();
+    shiftView(cam, this.inset);
     const seen = new Set();
     const star = world.bodies.find((b) => b.kind === 'star');
     const v = new THREE.Vector3();

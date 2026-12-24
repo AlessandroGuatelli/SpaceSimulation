@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { random, starInfo } from './data.js';
+import { shiftView } from './render.js';
 
 function cloud(n, size) {
   const g = new THREE.BufferGeometry();
@@ -135,6 +136,7 @@ export class Galaxy {
   update(dt, speed) {
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
+    shiftView(this.camera, this.inset);
     this.controls.update();
     if (this.mode === 'collision' && speed) {
       for (let i = 0; i < 3; i++) this.stepCollision((dt * speed) / 3);

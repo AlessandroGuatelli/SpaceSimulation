@@ -184,7 +184,7 @@ export class PlanetLab {
 
   drawGlobe(W, H) {
     const g = this.g, ph = this.planet.physics;
-    const size = Math.round(Math.min(W, H) * 0.62 * Math.min(1.25, 0.6 + ph.radius * 0.4));
+    const size = Math.round(Math.min(W, H) * (W < 720 ? 0.75 : 0.62) * Math.min(1.25, 0.6 + ph.radius * 0.4));
     const n = Math.min(size, 420), map = this.map;
     this.globe.width = this.globe.height = n;
     const gg = this.globe.getContext('2d'), img = gg.createImageData(n, n), out = img.data;
@@ -226,7 +226,7 @@ export class PlanetLab {
     grad.addColorStop(0, css(sky.map((v) => v * 0.45)));
     grad.addColorStop(1, css(sky.map((v) => Math.min(255, v * 1.15 + 15))));
     g.fillStyle = grad;
-    g.fillRect(0, 0, W, H);
+    g.fillRect(0, 0, W, horizon);
     // la stella appare tanto grande quanto è davvero dal pianeta
     const sun = Math.max(4, Math.min(90, (16 * STARS[p.star].mass ** 0.8) / p.distance));
     g.fillStyle = STARS[p.star].color;
@@ -244,7 +244,7 @@ export class PlanetLab {
       g.lineTo(W, horizon); g.fill();
     }
     g.fillStyle = css(soil.map((v) => v * 0.85));
-    g.fillRect(0, horizon, W, H - horizon);
+    g.fillRect(0, horizon, W, innerHeight - horizon);
     const sea = ph.water > 0.02 && ph.surfaceWater === 'liquida';
     const shore = sea ? W * (1 - Math.min(0.9, Math.max(0.12, ph.water))) : W;
     if (sea) {
@@ -301,10 +301,14 @@ export class PlanetLab {
   update(dt) {
     this.t += dt;
     this.spin += dt * 0.12;
-    const c = this.canvas, W = innerWidth, H = innerHeight;
-    if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    const c = this.canvas, dpr = Math.min(devicePixelRatio, 2);
+    const W = innerWidth, full = innerHeight, H = full - (this.inset || 0);
+    if (c.width !== W * dpr || c.height !== full * dpr) {
+      c.width = W * dpr; c.height = full * dpr;
+    }
+    this.g.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.g.fillStyle = '#03040a';
-    this.g.fillRect(0, 0, W, H);
+    this.g.fillRect(0, 0, W, full);
     if (this.mode === 'globe') this.drawGlobe(W, H);
     else this.drawLand(W, H);
   }

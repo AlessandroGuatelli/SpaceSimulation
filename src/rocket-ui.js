@@ -122,8 +122,8 @@ export class RocketGame {
       Apogeo ${km(o.apo)} · Perigeo ${km(o.peri)}<br>
       Carburante stadio ${Math.round(f.fuel * 100)}% · Stadi ${f.stages.length}<br>
       Calore ${Math.round(f.heat)}% · Paracadute ${f.chute ? 'aperto' : 'chiuso'}<br>
-      Tempo ${Math.floor(f.t / 60)}:${String(Math.floor(f.t % 60)).padStart(2, '0')}
-      <ul>${this.objectives()}</ul>`;
+      Tempo ${Math.floor(f.t / 60)}:${String(Math.floor(f.t % 60)).padStart(2, '0')}`;
+    $('#goals').innerHTML = this.objectives();
     $('#rWarp').textContent = `Tempo ×${this.warp}`;
     $('#rAuto').classList.toggle('on', this.auto);
     this.draw();
@@ -145,11 +145,14 @@ export class RocketGame {
 
   draw() {
     const c = this.canvas, g = this.g, f = this.flight;
-    const W = (c.width = innerWidth), H = (c.height = innerHeight);
+    const dpr = Math.min(devicePixelRatio, 2);
+    const W = innerWidth, full = innerHeight, H = full - (this.inset || 0);
+    c.width = W * dpr; c.height = full * dpr;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
     const R = f.w.R, alt = Math.max(0, f.alt);
     const sky = f.w.atm ? Math.max(0, 1 - alt / 70e3) : 0;
     g.fillStyle = `rgb(${5 + 100 * sky},${7 + 165 * sky},${15 + 220 * sky})`;
-    g.fillRect(0, 0, W, H);
+    g.fillRect(0, 0, W, full);
     g.fillStyle = `rgba(255,255,255,${0.7 * (1 - sky)})`;
     for (let i = 0; i < 160; i++) g.fillRect((i * 997) % W, (i * 613) % H, 1.5, 1.5);
     // il "su" locale è sempre in alto; lo zoom si allarga salendo
@@ -158,7 +161,7 @@ export class RocketGame {
     const cos = Math.cos(ang), sin = Math.sin(ang), r = R + f.alt;
     const tr = (x, y) => [W / 2 + (x * cos - y * sin) * scale, H * 0.62 - (x * sin + y * cos - r) * scale];
     // pianeta: un arco abbastanza fitto da restare liscio anche da vicino
-    const half = Math.min(Math.PI, (2 * Math.max(W, H)) / (scale * R));
+    const half = Math.min(Math.PI, (2 * Math.max(W, full)) / (scale * R));
     const ring = (radius, color) => {
       g.beginPath();
       for (let i = 0; i <= 200; i++) {
@@ -167,8 +170,8 @@ export class RocketGame {
         g.lineTo(x, y);
       }
       if (half < Math.PI) {
-        g.lineTo(W * 2, H * 3);
-        g.lineTo(-W, H * 3);
+        g.lineTo(W * 2, full * 3);
+        g.lineTo(-W, full * 3);
       }
       g.closePath();
       g.fillStyle = color;

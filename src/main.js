@@ -16,6 +16,35 @@ const lab = new PlanetLab();
 let world, focus, ship, selectedStar;
 let tab = 'space', paused = false, direction = 1, placing = false, autoCirc = false;
 let effective = 0, frame = 0, editBase = null;
+
+// ---------- telefono: un pannello alla volta e comandi sotto i pollici ----------
+const phone = matchMedia('(max-width: 720px), (pointer: coarse) and (max-height: 500px)');
+function sheet(name = '') {
+  document.body.dataset.sheet = name;
+  $('#openLeft').classList.toggle('on', name === 'left');
+  $('#openRight').classList.toggle('on', name === 'right');
+  layout();
+}
+function layout() {
+  const small = phone.matches;
+  document.body.classList.toggle('phone', small);
+  const move = (el, target) => { if (el.parentElement !== target) target.appendChild(el); };
+  move($('#telemetry'), small && tab === 'rocket' ? $('#hud') : $('#telemetryHome'));
+  move($('#flight'), small && tab === 'rocket' ? $('#dock') : $('#flightHome'));
+  move($('#burns'), small && tab === 'space' && ship?.alive ? $('#dock') : $('#burnHome'));
+  // quanto schermo è coperto dal basso, per tenere la scena centrata nel resto
+  requestAnimationFrame(() => {
+    const landscape = innerWidth > innerHeight;
+    document.body.style.setProperty('--foot', `${$('#foot').offsetHeight}px`);
+    let covered = 0;
+    if (small && !landscape) {
+      const open = document.body.dataset.sheet;
+      const top = open ? $(`#${open}`).getBoundingClientRect().top : [...$('#foot').children].reduce((y, el) => (el.offsetHeight ? Math.min(y, el.getBoundingClientRect().top) : y), innerHeight);
+      covered = Math.max(0, innerHeight - top);
+    }
+    view.inset = galaxy.inset = rocket.inset = lab.inset = covered;
+  });
+}
 const done = new Set();
 // Acqua e atmosfera misurate per i mondi che conosciamo.
 const KNOWN = {
@@ -68,6 +97,7 @@ function load(w, { distance = 4, belt = false, speed = 0.7 } = {}) {
   if (belt) view.addBelt();
   view.camera.position.set(0, distance * 0.75, distance * 0.66);
   $('#shipPanel').hidden = true;
+  layout();
   $('#speed').value = speed;
   $('#collisions').checked = w.collisions;
   direction = 1;
@@ -87,6 +117,7 @@ function loadScenario() {
     buconero: { distance: 3, speed: -2 }, caos: { distance: 4, speed: 1 }, roche: { distance: 0.008, speed: -1.6 }, vuoto: { distance: 4 },
   }[id];
   load(SCENARIOS[id].make(selectedDate()), opts);
+  sheet();
 }
 
 function setTab(name) {
@@ -105,6 +136,8 @@ function setTab(name) {
   $('#speed').hidden = false;
   $('#reverse').hidden = name !== 'space';
   rocket.active = name === 'rocket';
+  $('#bottom').dataset.tab = name;
+  sheet();
 }
 
 // ---------- pannello di sinistra ----------
@@ -130,17 +163,22 @@ $('#birthday').onclick = () => {
   if (!paused) $('#pause').onclick();
   toast(`Il cielo del giorno in cui è iniziato tutto: ${input}`);
 };
-$('#focus').onchange = (e) => { setFocus(world.bodies.find((b) => b.id === Number(e.target.value)), true); e.target.blur(); };
+$('#focus').onchange = (e) => { setFocus(world.bodies.find((b) => b.id === Number(e.target.value)), true); e.target.blur(); if (phone.matches) sheet(); };
 $('#create').onclick = () => {
   placing = !placing;
   $('#create').classList.toggle('on', placing);
   view.controls.enabled = !placing;
+  if (placing && phone.matches) { sheet(); toast('Tocca il punto dove metterlo, o trascina per lanciarlo'); }
 };
 $('#boost').oninput = (e) => { view.sizeBoost = Number(e.target.value); };
 $('#trails').onchange = (e) => { view.showTrails = e.target.checked; };
 $('#names').onchange = (e) => { view.showLabels = e.target.checked; };
 $('#collisions').onchange = (e) => { world.collisions = e.target.checked; };
-$('#menu').onclick = () => document.body.classList.toggle('open');
+for (const side of ['Left', 'Right']) {
+  $(`#open${side}`).onclick = () => sheet(document.body.dataset.sheet === side.toLowerCase() ? '' : side.toLowerCase());
+}
+phone.addEventListener('change', layout);
+addEventListener('resize', layout);
 $('#helpBtn').onclick = () => { $('#help').hidden = !$('#help').hidden; };
 $('#helpClose').onclick = () => { $('#help').hidden = true; };
 document.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => setTab(b.dataset.tab); });
@@ -175,7 +213,7 @@ $('#circ').onclick = () => {
 $('#del').onclick = () => {
   if (world.bodies.length < 2) return toast('È l’ultimo corpo.');
   world.remove(focus);
-  if (focus === ship) { ship = null; $('#shipPanel').hidden = true; }
+  if (focus === ship) { ship = null; $('#shipPanel').hidden = true; layout(); }
   setFocus(world.bodies[0]);
 };
 
@@ -202,6 +240,7 @@ $('#launch').onclick = () => {
   $('#speed').value = -1.3;
   setFocus(ship, true);
   view.camera.position.setLength(0.0012);
+  sheet();
   toast(`Astronave in orbita attorno a: ${home.name}`);
 };
 function thrust(dir) {
@@ -287,12 +326,11 @@ gMode('spiral');
 function showStar(s) {
   if (!s) return;
   selectedStar = s;
-  document.body.classList.add('open');
+  if (phone.matches) sheet('right');
   $('#starInfo').innerHTML = `<b>${s.name}</b><br>Stella di tipo ${s.type}<br>Massa ${fmt(s.mass)} Soli<br>Pianeti: ${s.planets}<div class="row"><button id="visit">Visita il sistema</button></div>`;
   $('#visit').onclick = () => {
     const w = proceduralSystem(selectedStar.seed);
     const far = Math.max(...w.bodies.map((b) => Math.hypot(b.x, b.y)));
-    document.body.classList.remove('open');
     setTab('space');
     $('#scenario').value = '';
     load(w, { distance: far * 1.6 });
@@ -358,7 +396,7 @@ function tick(now) {
     effective = want ? got / dt : 0;
     handleEvents();
     if (!focus.alive) setFocus(world.bodies.reduce((a, b) => (b.mass > a.mass ? b : a)));
-    if (ship && !ship.alive) ship = null;
+    if (ship && !ship.alive) { ship = null; layout(); }
     if (ship) ship.heading ||= directions(ship, world.dominant(ship)).pro;
     if (got) view.record(world);
     if (frame % 12 === 1) panel();
@@ -379,6 +417,7 @@ function tick(now) {
 }
 
 $('#help').hidden = false;
-load(SCENARIOS.solare.make(new Date()), { belt: true, distance: 4.5 });
+load(SCENARIOS.solare.make(new Date()), { belt: true, distance: phone.matches ? 6.5 : 4.5 });
+sheet();
 window.sim = { get world() { return world; }, view, galaxy, rocket, lab };
 requestAnimationFrame(tick);
