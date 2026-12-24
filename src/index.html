@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulatore spaziale</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; overflow: hidden; background: #03040a; color: #dfe6f5; font: 13px/1.45 system-ui, sans-serif; touch-action: none; }
+  canvas { display: block; }
+  button, select, input { font: inherit; color: inherit; background: #182036; border: 1px solid #34416a; border-radius: 6px; padding: 4px 9px; }
+  button { cursor: pointer; }
+  button:hover, button.on { background: #2b3b66; }
+  button.on { border-color: #7dffb0; }
+  .panel { position: fixed; background: rgba(10,14,28,.86); border: 1px solid #26304f; border-radius: 10px; padding: 9px; z-index: 3; }
+  #tabs { top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; white-space: nowrap; }
+  #left { top: 56px; left: 8px; width: 236px; max-height: calc(100vh - 140px); overflow: auto; }
+  #right { top: 56px; right: 8px; width: 250px; max-height: calc(100vh - 140px); overflow: auto; }
+  #bottom { bottom: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 16px); }
+  label { display: block; margin: 6px 0; }
+  label select, label input:not([type=checkbox]) { display: block; width: 100%; margin-top: 2px; }
+  .row { display: flex; gap: 4px; align-items: center; margin: 5px 0; flex-wrap: wrap; }
+  h3 { margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #8fa3d8; }
+  ul { padding-left: 18px; margin: 6px 0; }
+  li.ok { color: #7dffb0; }
+  li.ok::marker { content: '✔ '; }
+  #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+  .label { position: absolute; left: 0; top: 0; font-size: 11px; color: #b9c6e8; text-shadow: 0 0 3px #000, 0 0 3px #000; white-space: nowrap; }
+  .label.focus { color: #7dffb0; font-weight: 600; }
+  #toast { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); background: #182036; border: 1px solid #7dffb0; border-radius: 8px; padding: 6px 14px; z-index: 5; opacity: 0; transition: opacity .3s; pointer-events: none; max-width: 80vw; }
+  #toast.show { opacity: 1; }
+  #rocketCanvas { position: fixed; inset: 0; z-index: 2; }
+  [hidden] { display: none !important; }
+  #menu { display: none; }
+  @media (max-width: 720px) {
+    #menu { display: inline-block; }
+    #left, #right { display: none; width: min(46vw, 230px); font-size: 12px; }
+    body.open #left, body.open #right { display: block; }
+    #tabs { font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<div id="view"></div>
+<canvas id="rocketCanvas" hidden></canvas>
+
+<nav class="panel" id="tabs">
+  <button data-tab="space" class="on">Spazio</button>
+  <button data-tab="galaxy">Galassie</button>
+  <button data-tab="rocket">Razzi</button>
+  <button id="helpBtn">?</button>
+  <button id="menu">☰</button>
+</nav>
+
+<aside class="panel" id="left">
+  <div data-for="space">
+    <label>Scenario<select id="scenario"></select></label>
+    <label>Data<input type="date" id="date" min="1800-01-01" max="2050-12-31"></label>
+    <div class="row"><button id="today">Oggi</button><button id="birthday">Il mio compleanno</button></div>
+    <label>Guarda<select id="focus"></select></label>
+    <h3>Crea</h3>
+    <label>Oggetto<select id="kind"></select></label>
+    <div class="row"><button id="create">✚ Posiziona</button></div>
+    <small>Clic: orbita circolare. Trascina: scegli la velocità.</small>
+    <h3>Vista</h3>
+    <label>Ingrandimento <input type="range" id="boost" min="0" max="3" step="0.1" value="1"></label>
+    <label><input type="checkbox" id="trails" checked> Scie</label>
+    <label><input type="checkbox" id="names" checked> Nomi</label>
+    <label><input type="checkbox" id="collisions" checked> Collisioni</label>
+  </div>
+  <div data-for="galaxy" hidden>
+    <div class="row"><button id="gSpiral" class="on">Esplora la galassia</button><button id="gCollision">Collisione tra galassie</button></div>
+    <p id="gHelp"></p>
+  </div>
+  <div data-for="rocket" hidden id="builder"></div>
+</aside>
+
+<aside class="panel" id="right">
+  <div data-for="space">
+    <div id="info"></div>
+    <div id="edit">
+      <label>Massa ×<input type="range" id="mass" min="-3" max="3" step="0.05" value="0"></label>
+      <label>Velocità ×<input type="range" id="speedMul" min="0" max="2" step="0.01" value="1"></label>
+      <div class="row">
+        <button id="evolve">★ Invecchia</button>
+        <button id="circ">Orbita circolare</button>
+        <button id="del">Elimina</button>
+      </div>
+    </div>
+    <h3>Astronave</h3>
+    <div class="row"><button id="launch">Lancia astronave</button></div>
+    <div id="shipPanel" hidden>
+      <label>Spinta per tocco<select id="dv">
+        <option value="0.05">50 m/s</option><option value="0.5" selected>500 m/s</option><option value="3">3 km/s</option><option value="15">15 km/s</option>
+      </select></label>
+      <div class="row">
+        <button data-burn="pro">Avanti (W)</button><button data-burn="retro">Frena (S)</button>
+        <button data-burn="out">Fuori (D)</button><button data-burn="in">Dentro (A)</button>
+        <button data-burn="up">Su (E)</button><button data-burn="down">Giù (Q)</button>
+      </div>
+      <div class="row"><button id="autoCirc">Autopilota: orbita circolare</button></div>
+      <div id="shipInfo"></div>
+      <h3>Missioni</h3><ul id="missions"></ul>
+    </div>
+  </div>
+  <div data-for="galaxy" hidden><div id="starInfo">Tocca una stella.</div></div>
+  <div data-for="rocket" hidden>
+    <div id="telemetry"></div>
+    <label>Potenza<input type="range" id="rThrottle" min="0" max="100" value="0"></label>
+    <div class="row"><button id="rLeft">◀</button><button id="rRight">▶</button><button id="rStage">Sgancia stadio</button><button id="rChute">Paracadute</button></div>
+    <div class="row"><button id="rAuto">Autopilota</button><button id="rWarp">Tempo ×1</button><button id="rReset">Ricomincia</button></div>
+    <small>↑↓ potenza · ←→ direzione · Spazio stadio · P paracadute</small>
+  </div>
+</aside>
+
+<div class="panel" id="bottom">
+  <button id="reverse" title="Inverti il tempo">⏪</button>
+  <button id="pause" title="Pausa">⏸</button>
+  <input type="range" id="speed" min="-4" max="3.3" step="0.05" value="0.7" title="Velocità del tempo">
+  <span id="clock"></span>
+</div>
+
+<div class="panel" id="help" hidden style="top:70px;left:50%;transform:translateX(-50%);width:min(460px,92vw);max-height:75vh;overflow:auto;z-index:6">
+  <b>Come si usa</b>
+  <ul>
+    <li>Trascina per ruotare, rotella o due dita per lo zoom, clic su un corpo per seguirlo.</li>
+    <li><b>Spazio</b>: cambia data, scegli uno scenario, crea pianeti, stelle e buchi neri, cambia massa e velocità.</li>
+    <li><b>Invecchia</b> una stella due volte: gigante rossa, poi supernova o nana bianca.</li>
+    <li><b>Astronave</b>: parte in orbita terrestre; dai spinte e completa le missioni. Rallenta il tempo quando manovri.</li>
+    <li><b>Galassie</b>: tocca una stella e visita il suo sistema, o guarda due galassie scontrarsi.</li>
+    <li><b>Razzi</b>: costruisci, decolla, rientra e atterra sulla Luna.</li>
+  </ul>
+  <small>Semplificazioni: le dimensioni sono ingrandite per vederle (porta “Ingrandimento” a 0 per la scala vera); ISS, Voyager, stelle della galassia e alcune lune hanno posizioni approssimate o inventate; la galassia è generata, non è la Via Lattea; il rewind non ricompone le collisioni.</small>
+  <div class="row"><button id="helpClose">Ho capito</button></div>
+</div>
+<div id="toast"></div>
+<script>/*APP*/</script>
+</body>
+</html>
