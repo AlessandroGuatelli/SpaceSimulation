@@ -1,19 +1,29 @@
 import { View } from './render.js';
 import { Galaxy } from './galaxy.js';
 import { RocketGame } from './rocket-ui.js';
+import { PlanetLab } from './planet-ui.js';
 import { body, orbit, circularize, evolveStar, AU_KM, EARTH_MASS, G } from './physics.js';
 import { SCENARIOS, CREATE, proceduralSystem, daysToDate } from './data.js';
+import { randomParams } from './planetgen.js';
 import { spawnShip, burn, predict, directions, MISSIONS, KMS } from './ship.js';
 
 const $ = (s) => document.querySelector(s);
 const view = new View($('#view'));
 const galaxy = new Galaxy(view.renderer);
 const rocket = new RocketGame();
+const lab = new PlanetLab();
 
 let world, focus, ship, selectedStar;
 let tab = 'space', paused = false, direction = 1, placing = false, autoCirc = false;
 let effective = 0, frame = 0, editBase = null;
 const done = new Set();
+// Acqua e atmosfera misurate per i mondi che conosciamo.
+const KNOWN = {
+  Mercurio: { water: 0, pressure: 0 }, Venere: { water: 0, pressure: 92 }, Terra: { water: 0.71, pressure: 1 },
+  Marte: { water: 0.02, pressure: 0.006 }, Luna: { water: 0, pressure: 0 }, Plutone: { water: 0.6, pressure: 0 },
+  Io: { water: 0, pressure: 0 }, Europa: { water: 1, pressure: 0 }, Ganimede: { water: 0.8, pressure: 0 },
+  Callisto: { water: 0.6, pressure: 0 }, Titano: { water: 0.4, pressure: 1.45 },
+};
 
 const fmt = (n, d = 2) => n.toLocaleString('it-IT', { maximumFractionDigits: d });
 const dist = (au) => (!Number.isFinite(au) ? '∞' : au < 0.05 ? `${fmt(au * AU_KM, 0)} km` : `${fmt(au, 3)} UA`);
@@ -88,7 +98,10 @@ function setTab(name) {
   view.labels.hidden = name !== 'space';
   view.controls.enabled = name === 'space';
   galaxy.controls.enabled = name === 'galaxy';
-  $('#bottom').hidden = name === 'rocket';
+  $('#planetCanvas').hidden = name !== 'planet';
+  if (name === 'planet') $('#view').style.visibility = 'hidden';
+  $('#right').classList.toggle('wide', name === 'planet');
+  $('#bottom').hidden = name === 'rocket' || name === 'planet';
   $('#speed').hidden = false;
   $('#reverse').hidden = name !== 'space';
   rocket.active = name === 'rocket';
@@ -164,6 +177,20 @@ $('#del').onclick = () => {
   world.remove(focus);
   if (focus === ship) { ship = null; $('#shipPanel').hidden = true; }
   setFocus(world.bodies[0]);
+};
+
+// Porta il corpo selezionato nel generatore di pianeti, con i suoi dati veri.
+$('#explore').onclick = () => {
+  const star = world.bodies.find((b) => b.kind === 'star');
+  if (!star) return toast('Senza una stella non c’è luce da studiare.');
+  const known = KNOWN[focus.name] || {};
+  const seed = [...focus.name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 999983, 7);
+  const type = star.mass < 0.55 ? 'M' : star.mass < 0.85 ? 'K' : star.mass < 1.15 ? 'G' : star.mass < 1.5 ? 'F' : 'A';
+  const distance = Math.hypot(focus.x - star.x, focus.y - star.y, focus.z - star.z);
+  const mass = focus.mass / EARTH_MASS;
+  if (mass > 12) return toast('È un gigante gassoso: non ha una superficie da esplorare.');
+  lab.load({ ...randomParams(seed), star: type, distance: +distance.toFixed(3), mass: +Math.max(0.01, mass).toFixed(3), ...known });
+  setTab('planet');
 };
 
 // ---------- astronave ----------
@@ -290,6 +317,7 @@ function panel() {
   $('#info').innerHTML = html;
   $('#edit').hidden = b.kind === 'ship';
   $('#evolve').hidden = b.kind !== 'star';
+  $('#explore').hidden = b.kind !== 'planet' && b.kind !== 'moon';
 
   if (ship?.alive) {
     const r = world.dominant(ship), o = orbit(ship, r);
@@ -345,11 +373,12 @@ function tick(now) {
   } else if (tab === 'galaxy') {
     galaxy.update(dt, paused ? 0 : Math.min(8, 10 ** (Number($('#speed').value) * 0.5)));
     $('#clock').textContent = galaxy.mode === 'collision' ? (paused ? 'in pausa' : 'collisione in corso') : 'galassia';
-  } else rocket.update(dt);
+  } else if (tab === 'planet') lab.update(dt);
+  else rocket.update(dt);
   requestAnimationFrame(tick);
 }
 
 $('#help').hidden = false;
 load(SCENARIOS.solare.make(new Date()), { belt: true, distance: 4.5 });
-window.sim = { get world() { return world; }, view, galaxy, rocket };
+window.sim = { get world() { return world; }, view, galaxy, rocket, lab };
 requestAnimationFrame(tick);

@@ -12,6 +12,12 @@ Simulatore spaziale che gira nel browser.
 - **Astronave**: manovre orbitali con previsione della rotta e sette missioni.
 - **Galassie**: spirale esplorabile con sistemi planetari generati, e collisione tra due galassie.
 - **Razzi**: costruzione a stadi, decollo, orbita, rientro e allunaggio.
+- **Pianeti**: generatore con gravità, clima, atmosfera e acqua; flora e fauna ipotetiche che si adattano alle condizioni.
+
+## Pubblicazione
+
+Ogni modifica che arriva su `main` viene provata e pubblicata su GitHub Pages da `.github/workflows/pages.yml`.
+Va attivato una volta sola in Settings → Pages → Source: **GitHub Actions**.
 
 ## Limiti
 
