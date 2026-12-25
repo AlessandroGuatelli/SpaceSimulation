@@ -6,13 +6,12 @@ Simulatore spaziale che gira nel browser.
 
 ## Cosa c'è
 
-- **Spazio**: Sistema Solare in 3D dal 1800 al 2050, gravità a N corpi, collisioni, limite di Roche, comete, cinture di asteroidi, sonde Voyager e ISS.
-- **Scenari**: Giove stella, due soli, buco nero con lente gravitazionale, nascita dei pianeti, spazio vuoto.
-- **Sandbox**: crea pianeti, stelle, stelle di neutroni e buchi neri; cambia massa e velocità; fai invecchiare le stelle fino alla supernova.
-- **Astronave**: manovre orbitali con previsione della rotta e sette missioni.
-- **Galassie**: spirale esplorabile con sistemi planetari generati, e collisione tra due galassie.
-- **Razzi**: costruzione a stadi, decollo, orbita, rientro e allunaggio.
-- **Pianeti**: generatore con gravità, clima, atmosfera e acqua; flora e fauna ipotetiche che si adattano alle condizioni.
+- **Vola**: pilota un'astronave nel Sistema Solare (scala compressa), con autopilota e atterraggio sui mondi solidi.
+- **Esplora**: genera un pianeta o scegline uno vero, scendi e cammina in 3D tra piante e animali; avvicinati per scoprire le specie.
+- **Osserva**: Sistema Solare dal 1800 al 2050, gravità a N corpi, collisioni, limite di Roche, buchi neri, creazione di corpi (sotto "Strumenti avanzati").
+- **Razzi** (in 2D) e **Galassie**.
+
+Le mappe dei pianeti sono immagini reali: vedi [CREDITS.md](CREDITS.md).
 
 ## Pubblicazione
 
@@ -26,6 +25,8 @@ Va attivato una volta sola in Settings → Pages → Source: **GitHub Actions**.
 - La galassia è generata a caso e la collisione ignora l'attrazione tra le singole stelle.
 - Andando indietro nel tempo le collisioni non si ricompongono.
 - Il modello di razzi e rientro è semplificato e in 2D.
+- Terreni, piante e animali sono costruiti dal computer: non sono fotorealistici.
+- Nel volo le distanze e le dimensioni sono compresse.
 
 ## Sviluppo
 

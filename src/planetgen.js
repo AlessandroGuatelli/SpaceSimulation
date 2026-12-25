@@ -227,3 +227,40 @@ export function skyColor(ph, star) {
   const thick = ph.pressure > 3 && ph.temp > 120 ? [205, 160, 90] : tint;
   return blend([4, 6, 14], thick, Math.min(1, 0.35 + ph.pressure * 0.6)).map(Math.round);
 }
+
+// Sulla Terra le specie sono quelle vere.
+const EARTH_FLORA = [
+  ['Quercia', 'albero', 'foresta', 20, '#3f7a32', 'albero a foglie larghe', 'vive per secoli'],
+  ['Abete', 'conifera', 'pianura', 25, '#23523a', 'sempreverde con foglie ad ago', 'resiste al freddo'],
+  ['Erba dei prati', 'erba', 'pianura', 0.6, '#5f9a3a', 'ricresce dopo il pascolo', 'trattiene il suolo'],
+  ['Posidonia', 'alga', 'mare', 1.5, '#2f7a50', 'pianta marina del Mediterraneo', 'produce ossigeno'],
+];
+const EARTH_FAUNA = [
+  ['Cervo', 'terra', 'erbivoro', 2, 4, '#9a6a3c', 'palchi che ricrescono ogni anno', 'vive in branco'],
+  ['Lupo', 'terra', 'predatore', 1.5, 4, '#77767a', 'caccia in gruppo', 'comunica ululando'],
+  ['Gabbiano', 'aria', 'predatore', 0.5, 0, '#e8eaee', 'plana sfruttando il vento', 'vive sulle coste'],
+  ['Tonno', 'mare', 'predatore', 2, 0, '#3c6a92', 'nuotatore velocissimo', 'migra per migliaia di chilometri'],
+];
+
+/** Scheda di un mondo reale del Sistema Solare. */
+export function realWorld(name, seed, params) {
+  const base = generate({ seed, star: 'G', ...params });
+  const planet = { ...base, name, body: name, flora: [], fauna: [], life: { level: 0, text: 'Nessuna forma di vita conosciuta.' } };
+  const temps = { Mercurio: 167, Venere: 464, Terra: 15, Luna: -20, Marte: -63, Io: -143, Europa: -160, Ganimede: -163, Callisto: -139, Titano: -179, Plutone: -229 };
+  const gravity = { Mercurio: 0.38, Venere: 0.9, Terra: 1, Luna: 0.17, Marte: 0.38, Io: 0.18, Europa: 0.13, Ganimede: 0.15, Callisto: 0.13, Titano: 0.14, Plutone: 0.06 };
+  // giorno (ore), inclinazione, campo magnetico
+  const spin = { Mercurio: [4222, 0, true], Venere: [2802, 177, false], Terra: [24, 23, true], Luna: [709, 7, false], Marte: [24.7, 25, false], Io: [42.5, 0, false], Europa: [85, 0, false], Ganimede: [172, 0, true], Callisto: [401, 0, false], Titano: [383, 0, false], Plutone: [153, 120, false] };
+  const [day, tilt, magnetic] = spin[name];
+  planet.physics = { ...base.physics, day, tilt, magnetic, locked: false, age: 4.5, temp: temps[name], gravity: gravity[name], type: name === 'Terra' ? 'Il nostro pianeta' : 'Mondo del Sistema Solare' };
+  if (name === 'Terra') {
+    planet.physics.surfaceWater = 'liquida';
+    planet.physics.water = 0.71;
+    planet.life = { level: 3, text: 'L’unico pianeta dove sappiamo che c’è vita.' };
+    planet.flora = EARTH_FLORA.map(([n, form, habitat, height, color, ...traits], i) => ({ name: n, form, habitat, height, color, traits, shape: 100 + i }));
+    planet.fauna = EARTH_FAUNA.map(([n, medium, role, size, legs, color, ...traits], i) => ({ name: n, medium, role, size, legs, color, traits, shape: 200 + i }));
+  } else {
+    planet.physics.surfaceWater = 'assente';
+    planet.physics.water = 0;
+  }
+  return planet;
+}

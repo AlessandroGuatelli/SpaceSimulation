@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { AU_KM, radiusAU } from './physics.js';
+import { makePlanet, proceduralSurface, mapFor, sprite, starfield } from './visuals.js';
 import { random } from './data.js';
 
 // Sposta l'immagine verso l'alto di metà dello spazio coperto dai comandi.
@@ -11,61 +17,6 @@ export function shiftView(cam, inset = 0) {
 
 // eclittica (z in alto) → three.js (y in alto)
 export const toView = (x, y, z, v = new THREE.Vector3()) => v.set(x, z, -y);
-
-function canvasTexture(w, h, draw) {
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  draw(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-function surface(b) {
-  const r = random([...b.name].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7));
-  return canvasTexture(512, 256, (g, w, h) => {
-    g.fillStyle = b.color;
-    g.fillRect(0, 0, w, h);
-    const blob = (x, y, rx, ry, color) => {
-      g.fillStyle = color;
-      for (const dx of [-w, 0, w]) { g.beginPath(); g.ellipse(x + dx, y, rx, ry, 0, 0, 7); g.fill(); }
-    };
-    const gas = b.radiusKm > 20000;
-    if (b.kind === 'star') {
-      for (let i = 0; i < 900; i++) blob(r() * w, r() * h, 2 + r() * 7, 2 + r() * 7, r() < 0.5 ? 'rgba(255,255,255,.13)' : 'rgba(150,50,0,.12)');
-    } else if (gas) {
-      for (let y = 0; y < h; y += 6 + r() * 14) {
-        g.fillStyle = r() < 0.5 ? `rgba(255,245,225,${r() * 0.35})` : `rgba(90,50,30,${r() * 0.35})`;
-        g.fillRect(0, y, w, 4 + r() * 16);
-      }
-      if (b.name.startsWith('Giove')) blob(330, 165, 34, 17, 'rgba(180,70,40,.85)');
-    } else if (b.name.startsWith('Terra') || b.name.includes('abitabile')) {
-      for (let c = 0; c < 9; c++) {
-        const cx = r() * w, cy = 50 + r() * 160;
-        for (let i = 0; i < 40; i++) blob(cx + (r() - 0.5) * 90, cy + (r() - 0.5) * 60, 4 + r() * 18, 3 + r() * 12, r() < 0.7 ? '#3f7a3a' : '#a08a55');
-      }
-      g.fillStyle = '#eef4f8'; g.fillRect(0, 0, w, 16); g.fillRect(0, h - 20, w, 20);
-      for (let i = 0; i < 160; i++) blob(r() * w, r() * h, 6 + r() * 30, 2 + r() * 6, 'rgba(255,255,255,.22)');
-    } else {
-      for (let i = 0; i < 260; i++) {
-        const s = 1 + r() ** 3 * 22;
-        blob(r() * w, r() * h, s, s, r() < 0.5 ? 'rgba(0,0,0,.18)' : 'rgba(255,255,255,.12)');
-      }
-      if (b.name === 'Marte') { g.fillStyle = '#f0ece6'; g.fillRect(0, 0, w, 12); }
-    }
-  });
-}
-
-const glow = canvasTexture(128, 128, (g) => {
-  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-  gr.addColorStop(0, 'rgba(255,255,255,1)');
-  gr.addColorStop(0.25, 'rgba(255,255,255,.45)');
-  gr.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gr;
-  g.fillRect(0, 0, 128, 128);
-});
-
-const sprite = (color, opacity = 1) => new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color, opacity, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
 
 function points(n, fn, size, attenuate = false) {
   const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), c = new THREE.Color();
@@ -82,10 +33,10 @@ function points(n, fn, size, attenuate = false) {
 
 // Lente gravitazionale: distorce l'immagine attorno ai buchi neri.
 const lensShader = {
-  uniforms: { map: { value: null }, holes: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, aspect: { value: 1 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+  uniforms: { tDiffuse: { value: null }, holes: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, aspect: { value: 1 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `
-    uniform sampler2D map; uniform vec3 holes[4]; uniform float aspect; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform vec3 holes[4]; uniform float aspect; varying vec2 vUv;
     void main(){
       vec2 uv = vUv; float shadow = 1.0; float ring = 0.0;
       for (int i = 0; i < 4; i++) {
@@ -96,9 +47,8 @@ const lensShader = {
         shadow *= smoothstep(R * 0.95, R * 1.05, r);
         ring += exp(-pow((r - R * 1.5) / (R * 0.18), 2.0));
       }
-      vec3 c = texture2D(map, clamp(uv, 0.0, 1.0)).rgb * shadow + vec3(1.0, 0.65, 0.3) * ring * 0.7;
+      vec3 c = texture2D(tDiffuse, clamp(uv, 0.0, 1.0)).rgb * shadow + vec3(1.0, 0.65, 0.3) * ring * 0.7;
       gl_FragColor = vec4(c, 1.0);
-      #include <colorspace_fragment>
     }`,
 };
 
@@ -119,20 +69,23 @@ export class View {
     this.controls.minDistance = 1e-6;
     this.controls.maxDistance = 2000;
     this.controls.zoomSpeed = 1.6;
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.18));
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.scene.add(new THREE.AmbientLight(0xffffff, 0.12));
     this.meshes = new Map();
     this.effects = [];
     this.origin = new THREE.Vector3();
     this.sizeBoost = 1;
     this.showTrails = true;
     this.showLabels = true;
-    this.background();
+    this.sky = starfield();
+    this.scene.add(this.sky);
 
-    this.target = new THREE.WebGLRenderTarget(1, 1, { samples: 4, type: THREE.HalfFloatType });
-    this.lensScene = new THREE.Scene();
-    this.lensCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-    this.lens = new THREE.ShaderMaterial({ ...lensShader, depthTest: false });
-    this.lensScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.lens));
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.4, 0.85));
+    this.lens = new ShaderPass(lensShader);
+    this.composer.addPass(this.lens);
+    this.composer.addPass(new OutputPass());
 
     this.prediction = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x7dffb0 }));
     this.prediction.frustumCulled = false;
@@ -141,36 +94,13 @@ export class View {
     addEventListener('resize', () => this.resize());
   }
 
-  background() {
-    const r = random(42), R = 1e5;
-    const dir = (flat) => {
-      const u = (r() * 2 - 1) * flat, t = r() * Math.PI * 2, s = Math.sqrt(1 - u * u);
-      return [R * s * Math.cos(t), R * u, R * s * Math.sin(t)];
-    };
-    this.sky = new THREE.Group();
-    this.sky.add(points(5000, (i, c) => { c.setHSL(r() < 0.5 ? 0.6 : 0.1, 0.4, 0.3 + r() * 0.6); return dir(1); }, 1.4));
-    const band = points(7000, (i, c) => { c.setHSL(0.62, 0.3, 0.15 + r() * 0.3); return dir(0.16 * r()); }, 1.2);
-    band.rotation.set(1.05, 0, 0.4);
-    this.sky.add(band);
-    for (const [color, x, y, z] of [[0x6a2a8a, -1, 0.3, -0.6], [0x1f4f8f, 0.8, -0.4, 0.7], [0x8a2a3a, 0.3, 0.6, -1]]) {
-      for (let i = 0; i < 14; i++) {
-        const s = sprite(color, 0.06);
-        s.position.set(x + (r() - 0.5) * 0.4, y + (r() - 0.5) * 0.25, z + (r() - 0.5) * 0.4).setLength(R * 0.9);
-        s.scale.setScalar(R * (0.12 + r() * 0.25));
-        this.sky.add(s);
-      }
-    }
-    this.sky.renderOrder = -1;
-    this.scene.add(this.sky);
-  }
-
   resize() {
     const w = innerWidth, h = innerHeight;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    const pr = this.renderer.getPixelRatio();
-    this.target.setSize(w * pr, h * pr);
+    this.composer?.setPixelRatio(this.renderer.getPixelRatio());
+    this.composer?.setSize(w, h);
   }
 
   reset() {
@@ -205,33 +135,36 @@ export class View {
     const bodyGroup = new THREE.Group();
     group.add(bodyGroup);
     const geo = new THREE.SphereGeometry(1, 48, 32);
-    let mesh = null, halo = null;
+    let mesh = null, halo = null, light = null;
     if (b.kind === 'probe' || b.kind === 'ship') {
       mesh = new THREE.Mesh(new THREE.ConeGeometry(0.6, 2, 8), new THREE.MeshBasicMaterial({ color: b.color }));
     } else if (b.kind === 'blackhole') {
       mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0 }));
-      const disk = new THREE.Mesh(new THREE.RingGeometry(2.2, 6, 64), new THREE.MeshBasicMaterial({ color: 0xff9040, side: THREE.DoubleSide, transparent: true, opacity: 0.45 }));
+      const disk = new THREE.Mesh(new THREE.RingGeometry(2.2, 6, 96), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.9, 0.35), side: THREE.DoubleSide, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
       disk.rotation.x = -Math.PI / 2.2;
       bodyGroup.add(disk);
     } else if (b.kind === 'asteroid') {
       mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: b.color, flatShading: true, emissive: b.color, emissiveIntensity: 0.25 }));
     } else if (b.kind === 'star' || b.kind === 'neutron' || b.kind === 'whitedwarf') {
-      mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: surface(b) }));
-      halo = sprite(b.color);
-      halo.scale.setScalar(6);
+      const sunlike = b.kind === 'star' && b.name.startsWith('Sole');
+      const tint = sunlike ? new THREE.Color(1.6, 1.35, 1.05) : new THREE.Color(b.color).multiplyScalar(1.5);
+      mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: sunlike ? mapFor('Sole') : proceduralSurface(b), color: tint }));
+      halo = sprite(b.color, 0.85);
+      halo.scale.setScalar(7);
       bodyGroup.add(halo);
-      const light = new THREE.PointLight(b.color, 2.4, 0, 0);
-      group.add(light);
+      group.add(new THREE.PointLight(b.color, 3, 0, 0));
       if (b.kind === 'neutron') {
         const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.5, 30, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0x9fc4ff, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
         beam.rotation.z = 0.5;
         bodyGroup.add(beam);
       }
     } else {
-      mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: surface(b), roughness: 1 }));
-      if (b.name === 'Terra') {
-        bodyGroup.add(new THREE.Mesh(new THREE.SphereGeometry(1.04, 48, 32), new THREE.MeshBasicMaterial({ color: 0x4aa0ff, transparent: true, opacity: 0.18, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false })));
-      }
+      const sunDir = new THREE.Vector3(1, 0, 0);
+      const planet = makePlanet(b, sunDir);
+      mesh = planet.spin;
+      planet.group.remove(planet.spin);
+      if (planet.group.children.length) bodyGroup.add(...planet.group.children);
+      light = sunDir;
       if (b.kind === 'comet') {
         halo = sprite(b.color, 0.8);
         halo.scale.setScalar(5);
@@ -239,11 +172,6 @@ export class View {
       }
     }
     bodyGroup.add(mesh);
-    if (b.rings) {
-      const ring = new THREE.Mesh(new THREE.RingGeometry(1.35, 2.3, 96), new THREE.MeshBasicMaterial({ color: b.color, side: THREE.DoubleSide, transparent: true, opacity: b.radiusKm > 40000 ? 0.55 : 0.2 }));
-      ring.rotation.x = -Math.PI / 2 + 0.42;
-      bodyGroup.add(ring);
-    }
     let tail = null;
     if (b.kind === 'comet') {
       tail = new THREE.Group();
@@ -263,7 +191,7 @@ export class View {
     label.className = 'label';
     this.labels.appendChild(label);
     this.scene.add(group, trail);
-    return { group, bodyGroup, mesh, halo, tail, trail, label, history: [], sig: `${b.kind}|${b.color}|${b.rings}` };
+    return { group, bodyGroup, mesh, halo, tail, trail, label, light, history: [], sig: `${b.kind}|${b.color}|${b.rings}` };
   }
 
   // Scie relative al corpo dominante, così le lune disegnano cerchi puliti.
@@ -327,6 +255,7 @@ export class View {
       const dist = m.group.position.distanceTo(cam.position);
       const r = this.displayRadius(b, dist);
       m.bodyGroup.scale.setScalar(r);
+      if (m.light && star) toView(star.x - b.x, star.y - b.y, star.z - b.z, m.light).normalize();
       if (b.kind === 'neutron') m.bodyGroup.rotation.y += dt * 6;
       else m.mesh.rotation.y += dt * 0.15;
       if (b.kind === 'ship' && b.heading) m.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), toView(...b.heading, v).normalize());
@@ -381,17 +310,10 @@ export class View {
     this.effects = this.effects.filter((e) => e.t < e.life);
 
     this.sky.position.copy(cam.position);
-    if (holes.length) {
-      this.lens.uniforms.holes.value.forEach((u, i) => u.set(...(holes[i] || [0, 0, 0])));
-      this.lens.uniforms.aspect.value = cam.aspect;
-      this.renderer.setRenderTarget(this.target);
-      this.renderer.render(this.scene, cam);
-      this.renderer.setRenderTarget(null);
-      this.lens.uniforms.map.value = this.target.texture;
-      this.renderer.render(this.lensScene, this.lensCam);
-    } else {
-      this.renderer.render(this.scene, cam);
-    }
+    this.lens.uniforms.holes.value.forEach((u, i) => u.set(...(holes[i] || [0, 0, 0])));
+    this.lens.uniforms.aspect.value = cam.aspect;
+    this.lens.enabled = holes.length > 0;
+    this.composer.render();
   }
 
   updateISS(world, O) {

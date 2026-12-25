@@ -11,7 +11,7 @@
   canvas { touch-action: none; }
   html, body { width: 100%; height: 100%; }
   #view { position: fixed; inset: 0; overflow: hidden; }
-  #view canvas, #rocketCanvas, #planetCanvas { width: 100% !important; height: 100% !important; }
+  #view canvas, #rocketCanvas { width: 100% !important; height: 100% !important; }
   button { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   canvas { display: block; }
   button, select, input { font: inherit; color: inherit; background: #182036; border: 1px solid #34416a; border-radius: 6px; padding: 4px 9px; }
@@ -35,16 +35,48 @@
   .label.focus { color: #7dffb0; font-weight: 600; }
   #toast { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); background: #182036; border: 1px solid #7dffb0; border-radius: 8px; padding: 6px 14px; z-index: 5; opacity: 0; transition: opacity .3s; pointer-events: none; max-width: 80vw; }
   #toast.show { opacity: 1; }
-  #rocketCanvas, #planetCanvas { position: fixed; inset: 0; z-index: 2; }
+  #rocketCanvas { position: fixed; inset: 0; z-index: 2; }
   #right.wide { width: 320px; }
   table { border-collapse: collapse; margin: 6px 0; width: 100%; }
   td { padding: 1px 0; vertical-align: top; }
   td:first-child { color: #8fa3d8; padding-right: 8px; }
   .card { display: flex; gap: 6px; margin: 6px 0; border-top: 1px solid #26304f; padding-top: 6px; }
-  .card canvas { flex: none; width: 80px; height: 60px; background: #111830; border-radius: 6px; }
+  .card img { flex: none; width: 96px; height: 72px; background: radial-gradient(#26335c, #0b1024); border-radius: 8px; }
   [hidden] { display: none !important; }
   #foot { display: contents; }
   #dock, #sheetBtns, #hud { display: none; }
+
+  /* ---------- menu, volo, esplorazione ---------- */
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .panel { backdrop-filter: blur(10px); background: rgba(9,13,26,.62); border-color: rgba(150,180,255,.18); }
+  button { border-radius: 10px; }
+  button.go, #landBtn { background: linear-gradient(135deg, #2f6df0, #17a37a); border-color: #6fe3c0; font-weight: 700; }
+  #tabs { align-items: center; }
+  #title { padding: 0 10px; font-weight: 600; letter-spacing: .04em; }
+  #home { position: fixed; inset: 0; z-index: 5; display: flex; overflow: auto; background: radial-gradient(ellipse at 50% 40%, rgba(3,4,10,.15), rgba(3,4,10,.78)); }
+  #homeBox { margin: auto; width: min(420px, 92vw); padding: 20px 0; text-align: center; }
+  #homeBox h1 { font-size: clamp(34px, 11vw, 64px); letter-spacing: .42em; margin: 0 0 0 .42em; font-weight: 200; }
+  #homeBox p { margin: 0 0 16px; color: #aab9e0; }
+  .big { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; margin: 10px 0; padding: 14px 16px; background: rgba(14,20,40,.7); backdrop-filter: blur(10px); border-radius: 16px; }
+  .big i { font-style: normal; font-size: 30px; }
+  .big b { display: block; font-size: 19px; }
+  .big small { color: #aab9e0; }
+  #homeBox .row { justify-content: center; gap: 10px; }
+  #flightLabels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 1; }
+  #play { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+  #play > *, #actions > * { pointer-events: auto; }
+  #flightInfo, #surfaceInfo { top: 66px; left: 10px; pointer-events: none !important; }
+  #found { top: 66px; right: 10px; max-width: min(260px, 60vw); border-color: #7dffb0; }
+  #stick { position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: calc(22px + env(safe-area-inset-bottom)); width: 128px; height: 128px; border-radius: 50%; border: 2px solid rgba(190,210,255,.35); background: rgba(10,16,32,.3); touch-action: none; }
+  #stick div { position: absolute; left: 36px; top: 36px; width: 52px; height: 52px; border-radius: 50%; background: rgba(190,210,255,.6); pointer-events: none; }
+  #actions { position: absolute; right: 12px; bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 170px; pointer-events: none; }
+  #actions button { min-height: 46px; touch-action: none; }
+  #actions .row { margin: 0; }
+  #actions .row button { flex: 1; }
+  #targets { position: static; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; max-height: 46vh; overflow: auto; }
+  #actions #targets button { min-height: 36px; padding: 2px; touch-action: pan-y; }
+  #playHint { position: absolute; left: 50%; bottom: 170px; transform: translateX(-50%); text-align: center; text-shadow: 0 0 4px #000; pointer-events: none !important; width: max-content; max-width: 90vw; transition: opacity 1s; }
+  details summary { cursor: pointer; padding: 8px 0; color: #8fa3d8; }
 
   /* ---------- telefono ---------- */
   body.phone { font-size: 15px; }
@@ -53,8 +85,10 @@
   body.phone input[type=checkbox] { width: 22px; height: 22px; vertical-align: middle; }
   body.phone .panel { border-radius: 14px; }
   body.phone #tabs { top: calc(6px + env(safe-area-inset-top)); left: 6px; right: 6px; transform: none; padding: 5px; }
-  body.phone #tabs button { flex: 1; padding: 4px 2px; font-size: 14px; }
-  body.phone #helpBtn { flex: 0 0 42px; }
+  body.phone #tabs button { padding: 4px 12px; font-size: 14px; }
+  body.phone #title { flex: 1; text-align: center; }
+  body.phone #tabs [data-tab] { flex: 0 0 auto; }
+  body.phone #helpBtn { min-width: 44px; }
   body.phone #foot { display: flex; flex-direction: column; gap: 6px; position: fixed; left: 6px; right: 6px; bottom: calc(6px + env(safe-area-inset-bottom)); z-index: 4; }
   body.phone #bottom { position: static; transform: none; width: auto; max-width: none; flex-wrap: nowrap; padding: 5px 8px; }
   body.phone #speed { flex: 1; min-width: 50px; }
@@ -76,7 +110,7 @@
   body.phone[data-sheet=left] #hud, body.phone[data-sheet=right] #hud { display: none; }
   body.phone #toast { top: calc(68px + env(safe-area-inset-top)); width: max-content; }
   body.phone .label { font-size: 12px; }
-  body.phone .card canvas { width: 96px; height: 72px; }
+  body.phone #actions { width: 148px; }
   body.phone #help { top: calc(66px + env(safe-area-inset-top)) !important; max-height: 72dvh !important; }
 
   /* telefono in orizzontale: pannello di lato */
@@ -87,27 +121,160 @@
     body.phone #dock small { display: none; }
     body.phone #hud { left: auto !important; width: 330px; top: 6px !important; }
   }
+
+  /* ================= aspetto ================= */
+  :root { --accent: #63d3ff; --accent2: #5cf0b8; --line: rgba(160,190,255,.16); --glass: rgba(10,15,30,.58); }
+  body { color: #eef3ff; -webkit-font-smoothing: antialiased; }
+  svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .panel { background: var(--glass); border: 1px solid var(--line); border-radius: 18px; backdrop-filter: blur(16px) saturate(1.3); -webkit-backdrop-filter: blur(16px) saturate(1.3); box-shadow: 0 10px 40px rgba(0,0,0,.45); padding: 14px; }
+  button, select, input:not([type=range]):not([type=checkbox]) { background: rgba(255,255,255,.07); border: 1px solid var(--line); border-radius: 12px; padding: 7px 13px; transition: background .15s, border-color .15s, transform .08s; }
+  select option { background: #111831; }
+  button:hover { background: rgba(255,255,255,.14); }
+  button:active { transform: scale(.95); }
+  button.on { background: rgba(99,211,255,.18); border-color: var(--accent); }
+  button.go, #landBtn { background: linear-gradient(120deg, var(--accent), var(--accent2)); border: 0; color: #04121f; font-weight: 700; }
+  input[type=range] { -webkit-appearance: none; appearance: none; background: transparent; border: 0; padding: 0; accent-color: var(--accent); }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: rgba(160,190,255,.25); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; margin-top: -8px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(99,211,255,.35); }
+  input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: rgba(160,190,255,.25); }
+  input[type=range]::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff; }
+  h3 { color: var(--accent); font-weight: 600; }
+  td:first-child { color: #93a6d6; }
+  .card { border-top-color: var(--line); }
+  button.round { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 46px; height: 46px; padding: 0; border-radius: 50%; background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); font-size: 17px; }
+
+  #tabs.panel, #tabs { position: fixed; z-index: 4; top: calc(10px + env(safe-area-inset-top)); left: 12px; right: 12px; transform: none; display: flex; align-items: center; gap: 12px; pointer-events: none; }
+  #tabs > * { pointer-events: auto; }
+  #title { flex: 1; font-size: 13px; font-weight: 600; letter-spacing: .28em; text-transform: uppercase; text-shadow: 0 0 8px #000; pointer-events: none; }
+  #left, #right { top: 70px; }
+
+  #home { background: radial-gradient(ellipse at 50% 30%, rgba(3,4,10,.35), rgba(3,4,10,.9)); }
+  #homeBox { width: min(940px, 92vw); }
+  #homeBox h1 { font-weight: 100; background: linear-gradient(180deg, #fff, #7f9be0); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #homeBox p { letter-spacing: .2em; text-transform: uppercase; font-size: 12px; margin-bottom: 24px; }
+  #cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .big { position: relative; display: flex; align-items: flex-end; height: 260px; margin: 0; padding: 18px; overflow: hidden; border-radius: 22px; border: 1px solid var(--line); background-size: cover; background-position: center; }
+  .big:hover { border-color: var(--accent); transform: translateY(-3px); }
+  .big::before { content: ''; position: absolute; inset: 0; background: linear-gradient(transparent 30%, rgba(3,6,16,.93)); }
+  .big span { position: relative; }
+  .big b { font-size: 24px; font-weight: 600; }
+  .big small { display: block; font-size: 13px; color: #c5d2f5; line-height: 1.35; margin-top: 3px; }
+  .big .orb { position: absolute; top: 22px; left: 50%; width: 128px; height: 128px; margin-left: -64px; border-radius: 50%; background-size: auto 100%; box-shadow: inset -30px -12px 40px rgba(0,0,0,.85), inset 4px 4px 14px rgba(160,200,255,.35), 0 0 34px rgba(90,150,255,.3); animation: turn 60s linear infinite; }
+  @keyframes turn { to { background-position: 256px 0; } }
+  .chip { border-radius: 999px; padding: 9px 18px; margin-top: 8px; }
+
+  #flightInfo, #surfaceInfo, #found { top: 70px; padding: 10px 14px; border-radius: 14px; font-size: 13px; }
+  #flightInfo, #surfaceInfo { left: 12px; border-left: 2px solid var(--accent); }
+  #found { right: 12px; border-left: 2px solid var(--accent2); }
+  #stick { border: 1px solid var(--line); background: radial-gradient(circle, rgba(99,211,255,.06), rgba(10,16,32,.45)); box-shadow: 0 0 30px rgba(0,0,0,.4); }
+  #stick div { background: radial-gradient(circle at 35% 30%, #fff, #7fb8e8); box-shadow: 0 2px 14px rgba(0,0,0,.5); }
+  #actions { right: max(14px, env(safe-area-inset-right)); bottom: calc(22px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(2, 68px); gap: 12px; width: auto; justify-content: end; }
+  #actions button.round { width: 68px; height: 68px; min-height: 0; touch-action: none; gap: 1px; }
+  #actions button.round svg { width: 26px; height: 26px; }
+  #actions em { font-style: normal; font-size: 10px; letter-spacing: .04em; color: #c5d2f5; }
+  #actions button.primary { background: linear-gradient(140deg, rgba(99,211,255,.55), rgba(92,240,184,.35)); border-color: var(--accent); }
+  #actions button.on { background: rgba(99,211,255,.35); }
+  #backBtn { grid-column: 2; }
+  #landBtn { position: absolute; left: 50%; bottom: calc(172px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 13px 28px; border-radius: 999px; font-size: 16px; white-space: nowrap; box-shadow: 0 6px 30px rgba(92,240,184,.4); }
+  #landBtn:active { transform: translateX(-50%) scale(.96); }
+  #targets { position: absolute; right: 14px; bottom: calc(186px + env(safe-area-inset-bottom)); width: 250px; max-height: 45vh; overflow: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px; z-index: 2; }
+  #targets button { min-height: 40px; touch-action: pan-y; }
+  #playHint { bottom: calc(230px + env(safe-area-inset-bottom)); font-size: 13px; }
+  .label { font-size: 11px; letter-spacing: .06em; }
+
+  body.phone #found { top: 132px; left: 12px; right: auto; }
+  body.phone #tabs { padding: 0; left: 10px; right: 10px; }
+  body.phone #tabs button.round, body.phone #tabs [data-tab] { flex: 0 0 44px; width: 44px; min-width: 44px; height: 44px; padding: 0; }
+  body.phone #sheetBtns button { border-radius: 999px; background: var(--glass); backdrop-filter: blur(12px); }
+  body.phone #sheetBtns button.on { background: rgba(99,211,255,.22); }
+  body.phone #bottom { border-radius: 999px; }
+  body.phone #dock { background: var(--glass); border-color: var(--line); border-radius: 20px; }
+  body.phone #left, body.phone #right, body.phone #right.wide { border-radius: 22px; }
+  body.phone #actions { width: auto; grid-template-columns: repeat(2, 64px); }
+  body.phone #actions button.round { width: 64px; height: 64px; }
+  body.phone #cards { grid-template-columns: 1fr; gap: 10px; }
+  body.phone .big { height: 122px; align-items: center; padding: 14px 18px; text-align: left; }
+  body.phone .big::before { background: linear-gradient(90deg, rgba(3,6,16,.94) 45%, rgba(3,6,16,.15)); }
+  body.phone .big span { max-width: 62%; }
+  body.phone .big .orb { left: auto; right: -12px; top: 8px; width: 106px; height: 106px; margin: 0; }
+  body.phone #homeBox p { margin-bottom: 14px; }
+  body.phone #homeBox { padding: 12px 0; }
+  @media (orientation: landscape) {
+    body.phone #cards { grid-template-columns: repeat(3, 1fr); }
+    body.phone .big { height: 150px; align-items: flex-end; }
+    body.phone .big span { max-width: none; }
+    body.phone .big .orb { width: 70px; height: 70px; top: 8px; right: 8px; }
+    body.phone #homeBox h1 { font-size: 30px; }
+    body.phone #homeBox p { display: none; }
+    body.phone #tabs { right: auto; width: auto; }
+    body.phone #flightInfo, body.phone #surfaceInfo { top: 62px; }
+    body.phone #stick { width: 112px; height: 112px; }
+    body.phone #stick div { left: 30px; top: 30px; }
+    body.phone #landBtn { bottom: 16px; }
+  }
 </style>
 </head>
 <body>
 <div id="view"></div>
 <canvas id="rocketCanvas" hidden></canvas>
-<canvas id="planetCanvas" hidden></canvas>
 
-<nav class="panel" id="tabs">
-  <button data-tab="space" class="on">Spazio</button>
-  <button data-tab="galaxy">Galassie</button>
-  <button data-tab="rocket">Razzi</button>
-  <button data-tab="planet">Pianeti</button>
-  <button id="helpBtn">?</button>
+<svg hidden xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M6 14l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 10l6 6 6-6"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
+  <symbol id="i-jump" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></symbol>
+  <symbol id="i-run" viewBox="0 0 24 24"><path d="M5 6l6 6-6 6M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-rocket" viewBox="0 0 24 24"><path d="M12 3c4 3 5 7 4 12H8c-1-5 0-9 4-12zM8 12l-3 4v3l3-2M16 12l3 4v3l-3-2M10 19l2 3 2-3"/><circle cx="12" cy="9" r="1.6"/></symbol>
+</svg>
+
+<nav id="tabs">
+  <button data-tab="home" class="round" aria-label="Menu"><svg><use href="#i-back"/></svg></button>
+  <span id="title"></span>
+  <button id="helpBtn" class="round" aria-label="Aiuto">?</button>
 </nav>
+
+<div id="home">
+  <div id="homeBox">
+    <h1>SPAZIO</h1>
+    <p>Scegli la tua avventura</p>
+    <div id="cards">
+      <button class="big" data-tab="fly" data-art="saturn"><span><b>Vola</b><small>Pilota un’astronave tra i pianeti e atterra</small></span></button>
+      <button class="big" data-tab="planet" data-art="earth"><span><b>Esplora</b><small>Cammina tra piante e animali di altri mondi</small></span></button>
+      <button class="big" data-tab="space" data-art="sun"><span><b>Osserva</b><small>Il Sistema Solare, il tempo, le collisioni</small></span></button>
+    </div>
+    <div class="row"><button data-tab="rocket" class="chip">Costruisci un razzo</button><button data-tab="galaxy" class="chip">Galassie</button></div>
+  </div>
+</div>
+
+<div id="flightLabels" hidden></div>
+<div id="play" hidden>
+  <div class="panel" id="flightInfo" data-play="fly"></div>
+  <div class="panel" id="surfaceInfo" data-play="surface"></div>
+  <div class="panel" id="found" data-play="surface" hidden></div>
+  <div id="stick"><div></div></div>
+  <div id="targets" class="panel" data-play="fly" hidden></div>
+  <button id="landBtn" data-play="fly" hidden></button>
+  <div id="actions">
+    <button class="round" id="goBtn" data-play="fly"><svg><use href="#i-target"/></svg><em>Vai a</em></button>
+    <button class="round" data-hold="boost" data-play="fly"><svg><use href="#i-bolt"/></svg><em>Turbo</em></button>
+    <button class="round" data-hold="brake" data-play="fly"><svg><use href="#i-down"/></svg><em>Piano</em></button>
+    <button class="round primary" data-hold="gas" data-play="fly"><svg><use href="#i-up"/></svg><em>Motori</em></button>
+    <button class="round" id="backBtn" data-play="surface"><svg><use href="#i-rocket"/></svg><em>Riparti</em></button>
+    <button class="round" id="runBtn" data-play="surface"><svg><use href="#i-run"/></svg><em>Corri</em></button>
+    <button class="round primary" data-hold="jump" data-play="surface"><svg><use href="#i-jump"/></svg><em>Salta</em></button>
+  </div>
+  <div id="playHint"></div>
+</div>
 
 <aside class="panel" id="left">
   <div data-for="space">
-    <label>Scenario<select id="scenario"></select></label>
     <label>Data<input type="date" id="date" min="1800-01-01" max="2050-12-31"></label>
     <div class="row"><button id="today">Oggi</button><button id="birthday">Il mio compleanno</button></div>
     <label>Guarda<select id="focus"></select></label>
+    <details><summary>Strumenti avanzati</summary>
+    <label>Scenario<select id="scenario"></select></label>
     <h3>Crea</h3>
     <label>Oggetto<select id="kind"></select></label>
     <div class="row"><button id="create">✚ Posiziona</button></div>
@@ -117,6 +284,7 @@
     <label><input type="checkbox" id="trails" checked> Scie</label>
     <label><input type="checkbox" id="names" checked> Nomi</label>
     <label><input type="checkbox" id="collisions" checked> Collisioni</label>
+    </details>
   </div>
   <div data-for="galaxy" hidden>
     <div class="row"><button id="gSpiral" class="on">Esplora la galassia</button><button id="gCollision">Collisione tra galassie</button></div>
@@ -124,8 +292,8 @@
   </div>
   <div data-for="rocket" hidden id="builder"></div>
   <div data-for="planet" hidden>
-    <div class="row"><button id="pNew">🎲 Nuovo pianeta</button><button id="pLife">Cerca la vita</button></div>
-    <div class="row"><button id="pGlobe" class="on">Dallo spazio</button><button id="pLand">In superficie</button></div>
+    <div class="row"><button id="pNew">Nuovo pianeta</button><button id="pLife">Cerca la vita</button></div>
+    <div class="row"><button id="pLand" class="go">Scendi sul pianeta</button></div>
     <label>Codice del pianeta<input type="number" id="pSeed" min="1"></label>
     <h3>Modifica</h3>
     <label>Stella<select id="pStar"></select></label>
@@ -148,7 +316,7 @@
         <button id="circ">Orbita circolare</button>
         <button id="del">Elimina</button>
       </div>
-      <div class="row"><button id="explore">🌍 Esplora il pianeta</button></div>
+      <div class="row"><button id="explore">Esplora il pianeta</button></div>
     </div>
     <h3>Astronave</h3>
     <div class="row"><button id="launch">Lancia astronave</button></div>
@@ -197,15 +365,11 @@
 <div class="panel" id="help" hidden style="top:70px;left:50%;transform:translateX(-50%);width:min(460px,92vw);max-height:75vh;overflow:auto;z-index:6">
   <b>Come si usa</b>
   <ul>
-    <li>Trascina per ruotare, rotella o due dita per lo zoom, clic o tocco su un corpo per seguirlo.</li>
-    <li>Sul telefono: <b>Comandi</b> e <b>Dettagli</b> aprono i pannelli; tocca di nuovo per chiuderli.</li>
-    <li><b>Spazio</b>: cambia data, scegli uno scenario, crea pianeti, stelle e buchi neri, cambia massa e velocità.</li>
-    <li><b>Invecchia</b> una stella due volte: gigante rossa, poi supernova o nana bianca.</li>
-    <li><b>Astronave</b>: parte in orbita terrestre; dai spinte e completa le missioni. Rallenta il tempo quando manovri.</li>
-    <li><b>Galassie</b>: tocca una stella e visita il suo sistema, o guarda due galassie scontrarsi.</li>
-    <li><b>Razzi</b>: costruisci, decolla, rientra e atterra sulla Luna.</li>
-    <li><b>Pianeti</b>: genera mondi, cambia le condizioni e guarda come cambiano flora e fauna.</li>
+    <li><b>Vola</b>: trascina o usa la levetta per virare, <b>Motori</b> per accelerare. <b>Vai a…</b> ti porta da solo; vicino a un mondo compare <b>Atterra</b>. (Tastiera: WASD, R/F motori, Spazio turbo.)</li>
+    <li><b>Esplora</b>: levetta o WASD per camminare, trascina per guardarti attorno, avvicinati a piante e animali per scoprirli.</li>
+    <li><b>Osserva</b>: clic o tocco su un corpo per seguirlo, la barra in basso regola il tempo.</li>
   </ul>
+  <small>Immagini dei pianeti: NASA; three-globe e gravity-exp (MIT); Solar System Scope (CC BY 4.0).</small><br>
   <small>Semplificazioni: le dimensioni sono ingrandite per vederle (porta “Ingrandimento” a 0 per la scala vera); ISS, Voyager, stelle della galassia e alcune lune hanno posizioni approssimate o inventate; la galassia è generata, non è la Via Lattea; il rewind non ricompone le collisioni.</small>
   <div class="row"><button id="helpClose">Ho capito</button></div>
 </div>

@@ -2,6 +2,10 @@ import { View } from './render.js';
 import { Galaxy } from './galaxy.js';
 import { RocketGame } from './rocket-ui.js';
 import { PlanetLab } from './planet-ui.js';
+import { FlightSim } from './flight.js';
+import { Surface } from './surface.js';
+import { input, lookOn, hold, resetInput } from './input.js';
+import { ART } from './visuals.js';
 import { body, orbit, circularize, evolveStar, AU_KM, EARTH_MASS, G } from './physics.js';
 import { SCENARIOS, CREATE, proceduralSystem, daysToDate } from './data.js';
 import { randomParams } from './planetgen.js';
@@ -11,10 +15,12 @@ const $ = (s) => document.querySelector(s);
 const view = new View($('#view'));
 const galaxy = new Galaxy(view.renderer);
 const rocket = new RocketGame();
-const lab = new PlanetLab();
+const lab = new PlanetLab(view.renderer);
+const surface = new Surface(view.renderer);
+let flight = null; // creato al primo volo
 
 let world, focus, ship, selectedStar;
-let tab = 'space', paused = false, direction = 1, placing = false, autoCirc = false;
+let tab = 'home', from = 'planet', paused = false, direction = 1, placing = false, autoCirc = false;
 let effective = 0, frame = 0, editBase = null;
 
 // ---------- telefono: un pannello alla volta e comandi sotto i pollici ----------
@@ -46,6 +52,7 @@ function layout() {
   });
 }
 const done = new Set();
+const PLACE = { Mercurio: { distance: 0.39 }, Venere: { distance: 0.72 }, Marte: { distance: 1.52, mass: 0.11 }, Luna: { mass: 0.012 }, Io: { distance: 5.2 }, Europa: { distance: 5.2 }, Ganimede: { distance: 5.2 }, Callisto: { distance: 5.2 }, Titano: { distance: 9.5 }, Plutone: { distance: 39 } };
 // Acqua e atmosfera misurate per i mondi che conosciamo.
 const KNOWN = {
   Mercurio: { water: 0, pressure: 0 }, Venere: { water: 0, pressure: 92 }, Terra: { water: 0.71, pressure: 1 },
@@ -120,25 +127,75 @@ function loadScenario() {
   sheet();
 }
 
+const TITLES = { fly: 'Volo', surface: 'Esplorazione', planet: 'Pianeti', space: 'Il cielo', rocket: 'Razzi', galaxy: 'Galassie' };
+const HINTS = { fly: 'Trascina per virare · tieni premuto “Motori”', surface: 'Levetta per camminare · trascina per guardarti attorno' };
+
 function setTab(name) {
   tab = name;
-  document.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+  const playing = name === 'fly' || name === 'surface';
   document.querySelectorAll('[data-for]').forEach((e) => { e.hidden = e.dataset.for !== name; });
+  document.querySelectorAll('[data-play]').forEach((e) => { if (e.dataset.play !== name) e.style.display = 'none'; else e.style.display = ''; });
+  $('#home').hidden = name !== 'home';
+  $('#tabs').hidden = name === 'home';
+  $('#title').textContent = TITLES[name] || '';
+  $('#play').hidden = !playing;
+  $('#flightLabels').hidden = name !== 'fly';
+  $('#targets').hidden = true;
+  $('#left').hidden = $('#right').hidden = !['space', 'galaxy', 'rocket', 'planet'].includes(name);
+  $('#foot').style.display = playing || name === 'home' ? 'none' : '';
   $('#rocketCanvas').hidden = name !== 'rocket';
   $('#view').style.visibility = name === 'rocket' ? 'hidden' : 'visible';
   view.labels.hidden = name !== 'space';
   view.controls.enabled = name === 'space';
   galaxy.controls.enabled = name === 'galaxy';
-  $('#planetCanvas').hidden = name !== 'planet';
-  if (name === 'planet') $('#view').style.visibility = 'hidden';
+  lab.controls.enabled = name === 'planet';
   $('#right').classList.toggle('wide', name === 'planet');
-  $('#bottom').hidden = name === 'rocket' || name === 'planet';
+  $('#bottom').hidden = name !== 'space' && name !== 'galaxy';
   $('#speed').hidden = false;
   $('#reverse').hidden = name !== 'space';
   rocket.active = name === 'rocket';
   $('#bottom').dataset.tab = name;
+  resetInput();
+  if (HINTS[name]) {
+    $('#playHint').textContent = HINTS[name];
+    $('#playHint').style.opacity = 1;
+    clearTimeout(setTab.timer);
+    setTab.timer = setTimeout(() => { $('#playHint').style.opacity = 0; }, 6000);
+  }
+  if (name === 'fly') {
+    flight ||= new FlightSim(view.renderer);
+    flight.resize(innerWidth, innerHeight);
+  }
+  if (name === 'surface') surface.resize(innerWidth, innerHeight);
   sheet();
 }
+
+function land(planet, origin) {
+  from = origin;
+  surface.load(planet);
+  setTab('surface');
+}
+for (const card of document.querySelectorAll('[data-art]')) {
+  const orb = Object.assign(document.createElement('i'), { className: 'orb' });
+  orb.style.backgroundImage = `url(${ART[card.dataset.art]})`;
+  card.prepend(orb);
+}
+lab.onLand = (planet) => {
+  if (planet.physics.pressure > 50 && !planet.body) return toast('Atmosfera troppo densa per atterrare.');
+  land(planet, 'planet');
+};
+$('#landBtn').onclick = () => {
+  const name = flight.landTarget;
+  if (!name) return;
+  lab.loadReal(name, { distance: { Luna: 1, Terra: 1 }[name] || 1, mass: 1, water: 0, pressure: 0, ...KNOWN[name], ...PLACE[name] });
+  land(lab.planet, 'fly');
+};
+$('#backBtn').onclick = () => setTab(from);
+$('#goBtn').onclick = () => { $('#targets').hidden = !$('#targets').hidden; };
+$('#runBtn').onclick = () => { input.keys.run = !input.keys.run; $('#runBtn').classList.toggle('on', input.keys.run); };
+document.querySelectorAll('[data-hold]').forEach((el) => hold(el, el.dataset.hold));
+lookOn(view.renderer.domElement);
+addEventListener('resize', () => { flight?.resize(innerWidth, innerHeight); surface.resize(innerWidth, innerHeight); });
 
 // ---------- pannello di sinistra ----------
 for (const [id, s] of Object.entries(SCENARIOS)) $('#scenario').add(new Option(s.name, id));
@@ -227,7 +284,8 @@ $('#explore').onclick = () => {
   const distance = Math.hypot(focus.x - star.x, focus.y - star.y, focus.z - star.z);
   const mass = focus.mass / EARTH_MASS;
   if (mass > 12) return toast('È un gigante gassoso: non ha una superficie da esplorare.');
-  lab.load({ ...randomParams(seed), star: type, distance: +distance.toFixed(3), mass: +Math.max(0.01, mass).toFixed(3), ...known });
+  if (KNOWN[focus.name]) lab.loadReal(focus.name, { distance: +distance.toFixed(3), mass: +Math.max(0.01, mass).toFixed(3), ...known });
+  else lab.load({ ...randomParams(seed), star: type, distance: +distance.toFixed(3), mass: +Math.max(0.01, mass).toFixed(3) });
   setTab('planet');
 };
 
@@ -390,7 +448,9 @@ function tick(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   frame++;
-  if (tab === 'space') {
+  if (tab === 'fly') flight.update(dt);
+  else if (tab === 'surface') surface.update(dt);
+  else if (tab === 'space' || tab === 'home') {
     const want = paused ? 0 : rate() * dt;
     const got = world.advance(want);
     effective = want ? got / dt : 0;
@@ -416,8 +476,7 @@ function tick(now) {
   requestAnimationFrame(tick);
 }
 
-$('#help').hidden = false;
 load(SCENARIOS.solare.make(new Date()), { belt: true, distance: phone.matches ? 6.5 : 4.5 });
-sheet();
-window.sim = { get world() { return world; }, view, galaxy, rocket, lab };
+window.sim = { get world() { return world; }, view, galaxy, rocket, lab, surface, get flight() { return flight; } };
+setTab('home');
 requestAnimationFrame(tick);
