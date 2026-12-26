@@ -11,7 +11,7 @@
   canvas { touch-action: none; }
   html, body { width: 100%; height: 100%; }
   #view { position: fixed; inset: 0; overflow: hidden; }
-  #view canvas, #rocketCanvas { width: 100% !important; height: 100% !important; }
+  #view canvas { width: 100% !important; height: 100% !important; }
   button { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   canvas { display: block; }
   button, select, input { font: inherit; color: inherit; background: #182036; border: 1px solid #34416a; border-radius: 6px; padding: 4px 9px; }
@@ -35,7 +35,6 @@
   .label.focus { color: #7dffb0; font-weight: 600; }
   #toast { position: fixed; top: 58px; left: 50%; transform: translateX(-50%); background: #182036; border: 1px solid #7dffb0; border-radius: 8px; padding: 6px 14px; z-index: 5; opacity: 0; transition: opacity .3s; pointer-events: none; max-width: 80vw; }
   #toast.show { opacity: 1; }
-  #rocketCanvas { position: fixed; inset: 0; z-index: 2; }
   #right.wide { width: 320px; }
   table { border-collapse: collapse; margin: 6px 0; width: 100%; }
   td { padding: 1px 0; vertical-align: top; }
@@ -212,11 +211,33 @@
     body.phone #stick div { left: 30px; top: 30px; }
     body.phone #landBtn { bottom: 16px; }
   }
+  #fade { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0; }
+  #jumps { position: absolute; right: 14px; bottom: calc(266px + env(safe-area-inset-bottom)); width: 230px; max-height: 45vh; overflow: auto; display: flex; flex-direction: column; gap: 6px; padding: 10px; z-index: 2; }
+  #builds { position: absolute; right: 14px; bottom: calc(266px + env(safe-area-inset-bottom)); width: 210px; display: flex; flex-direction: column; gap: 6px; padding: 10px; z-index: 2; }
+  #targets { bottom: calc(266px + env(safe-area-inset-bottom)); }
+  #actions #jumps button, #builds button { min-height: 38px; }
+  #backBtn { grid-column: auto; }
+  #diary { position: fixed; z-index: 7; top: 66px; left: 50%; transform: translateX(-50%); width: min(620px, 94vw); max-height: 80dvh; overflow: auto; }
+  #diary .row { justify-content: space-between; align-items: center; }
+  .goals { padding-left: 18px; line-height: 1.8; }
+  .goals li.ok { color: var(--accent2); list-style: '✓ '; }
+  .upgrade { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  button:disabled { opacity: .4; }
+  .species { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+  .species figure { margin: 0; background: rgba(255,255,255,.05); border-radius: 12px; padding: 8px; font-size: 12px; }
+  .species img { width: 100%; border-radius: 8px; background: radial-gradient(#26335c, #0b1024); }
+  body.phone #tabs #title { letter-spacing: .12em; }
+  body.phone #found { top: 158px; }
+  @media (orientation: portrait) { body.phone #landBtn { bottom: calc(262px + env(safe-area-inset-bottom)); } }
+  @media (orientation: landscape) {
+    body.phone #actions { grid-template-columns: repeat(3, 58px); gap: 8px; }
+    body.phone #actions button.round { width: 58px; height: 58px; }
+    body.phone #targets, body.phone #jumps, body.phone #builds { bottom: 150px; max-height: 50vh; }
+  }
 </style>
 </head>
 <body>
 <div id="view"></div>
-<canvas id="rocketCanvas" hidden></canvas>
 
 <svg hidden xmlns="http://www.w3.org/2000/svg">
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
@@ -226,12 +247,19 @@
   <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
   <symbol id="i-jump" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5M5 20h14"/></symbol>
   <symbol id="i-run" viewBox="0 0 24 24"><path d="M5 6l6 6-6 6M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16 9c1.5 1.5 1.5 4.5 0 6M19 6c3 3 3 9 0 12"/></symbol>
+  <symbol id="i-build" viewBox="0 0 24 24"><path d="M3 20h18M5 20v-7l7-6 7 6v7M10 20v-5h4v5"/></symbol>
+  <symbol id="i-time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></symbol>
+  <symbol id="i-jumpstar" viewBox="0 0 24 24"><path d="M12 3l2 6 6 3-6 3-2 6-2-6-6-3 6-3z"/></symbol>
   <symbol id="i-rocket" viewBox="0 0 24 24"><path d="M12 3c4 3 5 7 4 12H8c-1-5 0-9 4-12zM8 12l-3 4v3l3-2M16 12l3 4v3l-3-2M10 19l2 3 2-3"/><circle cx="12" cy="9" r="1.6"/></symbol>
 </svg>
 
 <nav id="tabs">
   <button data-tab="home" class="round" aria-label="Menu"><svg><use href="#i-back"/></svg></button>
   <span id="title"></span>
+  <button id="diaryBtn" class="round" aria-label="Diario"><svg><use href="#i-book"/></svg></button>
+  <button class="round muteBtn" aria-label="Suono"><svg><use href="#i-sound"/></svg></button>
   <button id="helpBtn" class="round" aria-label="Aiuto">?</button>
 </nav>
 
@@ -244,7 +272,7 @@
       <button class="big" data-tab="planet" data-art="earth"><span><b>Esplora</b><small>Cammina tra piante e animali di altri mondi</small></span></button>
       <button class="big" data-tab="space" data-art="sun"><span><b>Osserva</b><small>Il Sistema Solare, il tempo, le collisioni</small></span></button>
     </div>
-    <div class="row"><button data-tab="rocket" class="chip">Costruisci un razzo</button><button data-tab="galaxy" class="chip">Galassie</button></div>
+    <div class="row"><button data-tab="rocket" class="chip">Costruisci un razzo</button><button data-tab="galaxy" class="chip">Galassie</button><button class="chip" id="homeDiary">Diario</button><button class="chip muteBtn">Suono</button></div>
   </div>
 </div>
 
@@ -255,12 +283,17 @@
   <div class="panel" id="found" data-play="surface" hidden></div>
   <div id="stick"><div></div></div>
   <div id="targets" class="panel" data-play="fly" hidden></div>
+  <div id="jumps" class="panel" data-play="fly" hidden></div>
+  <div id="builds" class="panel" data-play="surface" hidden></div>
   <button id="landBtn" data-play="fly" hidden></button>
   <div id="actions">
+    <button class="round" id="jumpBtn" data-play="fly"><svg><use href="#i-jumpstar"/></svg><em>Salto</em></button>
     <button class="round" id="goBtn" data-play="fly"><svg><use href="#i-target"/></svg><em>Vai a</em></button>
     <button class="round" data-hold="boost" data-play="fly"><svg><use href="#i-bolt"/></svg><em>Turbo</em></button>
     <button class="round" data-hold="brake" data-play="fly"><svg><use href="#i-down"/></svg><em>Piano</em></button>
     <button class="round primary" data-hold="gas" data-play="fly"><svg><use href="#i-up"/></svg><em>Motori</em></button>
+    <button class="round" id="buildBtn" data-play="surface"><svg><use href="#i-build"/></svg><em>Crea</em></button>
+    <button class="round" id="timeBtn" data-play="surface"><svg><use href="#i-time"/></svg><em>Ora</em></button>
     <button class="round" id="backBtn" data-play="surface"><svg><use href="#i-rocket"/></svg><em>Riparti</em></button>
     <button class="round" id="runBtn" data-play="surface"><svg><use href="#i-run"/></svg><em>Corri</em></button>
     <button class="round primary" data-hold="jump" data-play="surface"><svg><use href="#i-jump"/></svg><em>Salta</em></button>
@@ -367,12 +400,15 @@
   <ul>
     <li><b>Vola</b>: trascina o usa la levetta per virare, <b>Motori</b> per accelerare. <b>Vai a…</b> ti porta da solo; vicino a un mondo compare <b>Atterra</b>. (Tastiera: WASD, R/F motori, Spazio turbo.)</li>
     <li><b>Esplora</b>: levetta o WASD per camminare, trascina per guardarti attorno, avvicinati a piante e animali per scoprirli.</li>
+    <li><b>Salto</b>: viaggia verso altri sistemi stellari e il buco nero. <b>Crea</b>: raccogli i cristalli azzurri e costruisci la tua base. Nel <b>Diario</b> ci sono missioni e potenziamenti.</li>
     <li><b>Osserva</b>: clic o tocco su un corpo per seguirlo, la barra in basso regola il tempo.</li>
   </ul>
   <small>Immagini dei pianeti: NASA; three-globe e gravity-exp (MIT); Solar System Scope (CC BY 4.0).</small><br>
   <small>Semplificazioni: le dimensioni sono ingrandite per vederle (porta “Ingrandimento” a 0 per la scala vera); ISS, Voyager, stelle della galassia e alcune lune hanno posizioni approssimate o inventate; la galassia è generata, non è la Via Lattea; il rewind non ricompone le collisioni.</small>
   <div class="row"><button id="helpClose">Ho capito</button></div>
 </div>
+<div class="panel" id="diary" hidden><div class="row"><h3>Diario di esplorazione</h3><button id="diaryClose">Chiudi</button></div><div id="diaryBody"></div></div>
+<div id="fade"></div>
 <div id="toast"></div>
 <script>/*APP*/</script>
 </body>

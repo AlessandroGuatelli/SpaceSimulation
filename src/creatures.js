@@ -111,14 +111,27 @@ export function makeAnimal(a) {
   const fur = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
   const group = new THREE.Group(), body = new THREE.Group();
   group.add(body);
+  // manto: strisce o macchie, diverse per ogni specie
+  const coat = a.shape % 3;
+  const paint = (geo) => {
+    if (!coat) return geo;
+    const pos = geo.attributes.position, col = geo.attributes.color;
+    for (let i = 0; i < pos.count; i++) {
+      if (Math.abs(col.getX(i) - base.r) + Math.abs(col.getY(i) - base.g) + Math.abs(col.getZ(i) - base.b) > 0.15) continue;
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      const mark = coat === 1 ? Math.sin(z * 42 + y * 8) > 0.55 : Math.sin(x * 38) * Math.sin(y * 33) * Math.sin(z * 29) > 0.22;
+      if (mark) col.setXYZ(i, col.getX(i) * 0.5, col.getY(i) * 0.5, col.getZ(i) * 0.5);
+    }
+    return geo;
+  };
   const mesh = (parts, parent = body, mat = fur) => {
-    const m = new THREE.Mesh(mergeGeometries(parts), mat);
+    const m = new THREE.Mesh(paint(mergeGeometries(parts)), mat);
     parts.forEach((g) => g.dispose());
     m.castShadow = true;
     parent.add(m);
     return m;
   };
-  const ball = () => new THREE.SphereGeometry(1, 20, 14);
+  const ball = () => new THREE.SphereGeometry(1, 32, 24);
   const oval = (color, p, s, r) => part(ball(), color, { p, s, r, rnd });
   const eyes = (x, y, z, k) => [-1, 1].flatMap((side) => [
     oval('#fdfdf8', [side * x, y, z], [k, k, k]),

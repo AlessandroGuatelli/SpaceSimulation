@@ -1,14 +1,16 @@
-// Schermata "Razzi": costruzione, volo e disegno in 2D.
+// Schermata "Razzi": costruzione e volo.
 import { Flight, ENGINES, TANKS, deltaV, DEFAULT_DESIGN, LANDER_DESIGN } from './rocket.js';
+import { RocketScene } from './rocket3d.js';
 
 const $ = (s) => document.querySelector(s);
 const km = (m) => (!Number.isFinite(m) ? '∞' : Math.abs(m) < 2000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 1e5 ? 1 : 0)} km`);
 const options = (table, sel) => Object.entries(table).map(([k, v]) => `<option value="${k}"${k === sel ? ' selected' : ''}>${v.name}</option>`).join('');
 
 export class RocketGame {
-  constructor() {
-    this.canvas = $('#rocketCanvas');
-    this.g = this.canvas.getContext('2d');
+  constructor(renderer, progress, sound) {
+    this.scene = new RocketScene(renderer);
+    this.progress = progress;
+    this.sound = sound;
     this.keys = {};
     this.warp = 1;
     this.auto = false;
@@ -126,6 +128,8 @@ export class RocketGame {
     $('#goals').innerHTML = this.objectives();
     $('#rWarp').textContent = `Tempo ×${this.warp}`;
     $('#rAuto').classList.toggle('on', this.auto);
+    this.sound?.set({ engine: f.throttle > 0 && f.fuel > 0 && !f.dead ? 0.4 + f.throttle * 0.6 : 0, wind: f.w.atm ? Math.min(1, f.speeds().total / 700) * Math.max(0, 1 - f.alt / 50e3) : 0 });
+    if (this.done.has('orbita')) this.progress?.flag('orbita');
     this.draw();
   }
 
@@ -144,72 +148,6 @@ export class RocketGame {
   }
 
   draw() {
-    const c = this.canvas, g = this.g, f = this.flight;
-    const dpr = Math.min(devicePixelRatio, 2);
-    const W = innerWidth, full = innerHeight, H = full - (this.inset || 0);
-    c.width = W * dpr; c.height = full * dpr;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const R = f.w.R, alt = Math.max(0, f.alt);
-    const sky = f.w.atm ? Math.max(0, 1 - alt / 70e3) : 0;
-    g.fillStyle = `rgb(${5 + 100 * sky},${7 + 165 * sky},${15 + 220 * sky})`;
-    g.fillRect(0, 0, W, full);
-    g.fillStyle = `rgba(255,255,255,${0.7 * (1 - sky)})`;
-    for (let i = 0; i < 160; i++) g.fillRect((i * 997) % W, (i * 613) % H, 1.5, 1.5);
-    // il "su" locale è sempre in alto; lo zoom si allarga salendo
-    const span = Math.max(300, alt * 3.2);
-    const scale = (H * 0.8) / span, ang = Math.atan2(f.x, f.y);
-    const cos = Math.cos(ang), sin = Math.sin(ang), r = R + f.alt;
-    const tr = (x, y) => [W / 2 + (x * cos - y * sin) * scale, H * 0.62 - (x * sin + y * cos - r) * scale];
-    // pianeta: un arco abbastanza fitto da restare liscio anche da vicino
-    const half = Math.min(Math.PI, (2 * Math.max(W, full)) / (scale * R));
-    const ring = (radius, color) => {
-      g.beginPath();
-      for (let i = 0; i <= 200; i++) {
-        const a = ang - half + (2 * half * i) / 200;
-        const [x, y] = tr(radius * Math.sin(a), radius * Math.cos(a));
-        g.lineTo(x, y);
-      }
-      if (half < Math.PI) {
-        g.lineTo(W * 2, full * 3);
-        g.lineTo(-W, full * 3);
-      }
-      g.closePath();
-      g.fillStyle = color;
-      g.fill();
-    };
-    if (f.w.atm) ring(R + f.w.atm, 'rgba(90,170,255,.13)');
-    ring(R, f.w.color);
-    if (f.w.atm && alt < 30e3) {
-      g.fillStyle = '#c8c8c8';
-      const [px, py] = tr(0, R);
-      g.fillRect(px - 20, py, 40, 6);
-    }
-    g.strokeStyle = '#7dffb0';
-    g.beginPath();
-    for (const [x, y] of this.trail) g.lineTo(...tr(x, y));
-    g.stroke();
-    // razzo
-    g.save();
-    g.translate(W / 2, H * 0.62);
-    g.rotate(f.pitch);
-    const n = f.stages.length, len = 22 + 16 * n;
-    if (f.throttle > 0 && f.stages[0].fuel > 0 && !f.dead) {
-      g.fillStyle = '#ffb030';
-      g.beginPath(); g.moveTo(-5, 0); g.lineTo(0, 16 + Math.random() * 30 * f.throttle); g.lineTo(5, 0); g.fill();
-    }
-    g.fillStyle = f.dead ? '#663322' : '#eeeeee';
-    g.fillRect(-6, -len + 12, 12, len - 12);
-    g.fillStyle = '#d8483a';
-    g.beginPath(); g.moveTo(-6, -len + 12); g.lineTo(0, -len); g.lineTo(6, -len + 12); g.fill();
-    g.fillStyle = '#222';
-    for (let i = 1; i < n; i++) g.fillRect(-6, -16 * i, 12, 2);
-    if (f.heat > 5) { g.fillStyle = `rgba(255,120,20,${f.heat / 130})`; g.beginPath(); g.arc(0, -len / 2, len * 0.7, 0, 7); g.fill(); }
-    g.restore();
-    if (f.chute) {
-      g.fillStyle = '#ff8844';
-      g.beginPath(); g.arc(W / 2, H * 0.62 - len - 34, 30, Math.PI, 0); g.fill();
-      g.strokeStyle = '#fff';
-      for (const dx of [-30, 30]) { g.beginPath(); g.moveTo(W / 2 + dx, H * 0.62 - len - 34); g.lineTo(W / 2, H * 0.62 - len); g.stroke(); }
-    }
+    this.scene.draw(this.flight, this.inset || 0);
   }
 }

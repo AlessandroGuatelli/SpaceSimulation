@@ -32,7 +32,7 @@ function points(n, fn, size, attenuate = false) {
 }
 
 // Lente gravitazionale: distorce l'immagine attorno ai buchi neri.
-const lensShader = {
+export const lensShader = {
   uniforms: { tDiffuse: { value: null }, holes: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, aspect: { value: 1 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `

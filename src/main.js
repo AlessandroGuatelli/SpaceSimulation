@@ -9,14 +9,21 @@ import { ART } from './visuals.js';
 import { body, orbit, circularize, evolveStar, AU_KM, EARTH_MASS, G } from './physics.js';
 import { SCENARIOS, CREATE, proceduralSystem, daysToDate } from './data.js';
 import { randomParams } from './planetgen.js';
+import { Progress, BUILDINGS } from './progress.js';
+import { Sound } from './audio.js';
+import { renderDiary } from './diary.js';
 import { spawnShip, burn, predict, directions, MISSIONS, KMS } from './ship.js';
 
 const $ = (s) => document.querySelector(s);
 const view = new View($('#view'));
 const galaxy = new Galaxy(view.renderer);
-const rocket = new RocketGame();
+const progress = new Progress();
+const sound = new Sound();
+addEventListener('pointerdown', () => sound.start());
+addEventListener('keydown', () => sound.start());
+const rocket = new RocketGame(view.renderer, progress, sound);
 const lab = new PlanetLab(view.renderer);
-const surface = new Surface(view.renderer);
+const surface = new Surface(view.renderer, progress, sound);
 let flight = null; // creato al primo volo
 
 let world, focus, ship, selectedStar;
@@ -140,11 +147,13 @@ function setTab(name) {
   $('#title').textContent = TITLES[name] || '';
   $('#play').hidden = !playing;
   $('#flightLabels').hidden = name !== 'fly';
-  $('#targets').hidden = true;
+  $('#targets').hidden = $('#jumps').hidden = $('#builds').hidden = true;
+  $('#diary').hidden = true;
+  $('#fade').style.opacity = 0;
+  sound.set();
+  if (flight) flight.approach = flight.warp = null;
   $('#left').hidden = $('#right').hidden = !['space', 'galaxy', 'rocket', 'planet'].includes(name);
   $('#foot').style.display = playing || name === 'home' ? 'none' : '';
-  $('#rocketCanvas').hidden = name !== 'rocket';
-  $('#view').style.visibility = name === 'rocket' ? 'hidden' : 'visible';
   view.labels.hidden = name !== 'space';
   view.controls.enabled = name === 'space';
   galaxy.controls.enabled = name === 'galaxy';
@@ -163,7 +172,7 @@ function setTab(name) {
     setTab.timer = setTimeout(() => { $('#playHint').style.opacity = 0; }, 6000);
   }
   if (name === 'fly') {
-    flight ||= new FlightSim(view.renderer);
+    flight ||= new FlightSim(view.renderer, progress, sound);
     flight.resize(innerWidth, innerHeight);
   }
   if (name === 'surface') surface.resize(innerWidth, innerHeight);
@@ -173,6 +182,7 @@ function setTab(name) {
 function land(planet, origin) {
   from = origin;
   surface.load(planet);
+  progress.visit(planet.name);
   setTab('surface');
 }
 for (const card of document.querySelectorAll('[data-art]')) {
@@ -187,11 +197,45 @@ lab.onLand = (planet) => {
 $('#landBtn').onclick = () => {
   const name = flight.landTarget;
   if (!name) return;
-  lab.loadReal(name, { distance: { Luna: 1, Terra: 1 }[name] || 1, mass: 1, water: 0, pressure: 0, ...KNOWN[name], ...PLACE[name] });
-  land(lab.planet, 'fly');
+  const invented = flight.bodies.find((b) => b.name === name)?.planet;
+  flight.land(() => {
+    if (invented) return land(invented, 'fly');
+    lab.loadReal(name, { distance: 1, mass: 1, water: 0, pressure: 0, ...KNOWN[name], ...PLACE[name] });
+    land(lab.planet, 'fly');
+  });
 };
-$('#backBtn').onclick = () => setTab(from);
-$('#goBtn').onclick = () => { $('#targets').hidden = !$('#targets').hidden; };
+$('#backBtn').onclick = () => surface.takeoff(() => setTab(from));
+const openOnly = (id) => { for (const other of ['targets', 'jumps']) $(`#${other}`).hidden = other !== id || !$(`#${other}`).hidden; };
+$('#goBtn').onclick = () => openOnly('targets');
+$('#jumpBtn').onclick = () => openOnly('jumps');
+$('#timeBtn').onclick = () => surface.weather.skip();
+$('#buildBtn').onclick = () => { $('#builds').hidden = !$('#builds').hidden; };
+$('#builds').replaceChildren(...Object.entries(BUILDINGS).map(([id, b]) => {
+  const el = document.createElement('button');
+  el.textContent = `${b.name} · ${b.cost} minerali`;
+  el.onclick = () => {
+    toast(surface.outpost.build(id));
+    surface.counter();
+    $('#builds').hidden = true;
+  };
+  return el;
+}));
+const openDiary = () => {
+  renderDiary(progress, () => sound.pickup());
+  $('#diary').hidden = false;
+};
+$('#diaryBtn').onclick = () => ($('#diary').hidden ? openDiary() : ($('#diary').hidden = true));
+$('#homeDiary').onclick = openDiary;
+$('#diaryClose').onclick = () => { $('#diary').hidden = true; };
+const showMute = () => document.querySelectorAll('.muteBtn').forEach((b) => { b.style.opacity = sound.muted ? 0.45 : 1; });
+document.querySelectorAll('.muteBtn').forEach((b) => { b.onclick = () => { sound.start(); sound.toggle(); showMute(); toast(sound.muted ? 'Suono spento' : 'Suono acceso'); }; });
+showMute();
+// installabile sul telefono (solo dal sito, non dal file)
+if (location.protocol === 'https:' || location.hostname === 'localhost') {
+  document.head.append(Object.assign(document.createElement('link'), { rel: 'manifest', href: 'manifest.webmanifest' }),
+    Object.assign(document.createElement('link'), { rel: 'apple-touch-icon', href: 'icon-192.png' }));
+  navigator.serviceWorker?.register('sw.js').catch(() => {});
+}
 $('#runBtn').onclick = () => { input.keys.run = !input.keys.run; $('#runBtn').classList.toggle('on', input.keys.run); };
 document.querySelectorAll('[data-hold]').forEach((el) => hold(el, el.dataset.hold));
 lookOn(view.renderer.domElement);
@@ -448,6 +492,13 @@ function tick(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   frame++;
+  if (frame % 40 === 0) {
+    const fresh = progress.check();
+    if (fresh.length) {
+      toast(`Missione completata: ${fresh.map((m) => m.text).join(', ')} (+${fresh.reduce((n, m) => n + m.reward, 0)} minerali)`);
+      sound.discover();
+    }
+  }
   if (tab === 'fly') flight.update(dt);
   else if (tab === 'surface') surface.update(dt);
   else if (tab === 'space' || tab === 'home') {
@@ -477,6 +528,6 @@ function tick(now) {
 }
 
 load(SCENARIOS.solare.make(new Date()), { belt: true, distance: phone.matches ? 6.5 : 4.5 });
-window.sim = { get world() { return world; }, view, galaxy, rocket, lab, surface, get flight() { return flight; } };
+window.sim = { get world() { return world; }, view, galaxy, rocket, lab, surface, progress, sound, get flight() { return flight; } };
 setTab('home');
 requestAnimationFrame(tick);

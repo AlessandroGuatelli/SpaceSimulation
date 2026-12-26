@@ -3,6 +3,10 @@ import * as THREE from 'three';
 import { makeAnimal, plantGeometry, plantMaterial } from './creatures.js';
 import { STARS, skyColor } from './planetgen.js';
 import { starfield, sprite } from './visuals.js';
+import { portrait } from './creatures.js';
+import { makeShip } from './ship-model.js';
+import { Weather } from './weather.js';
+import { Outpost } from './outpost.js';
 import { random } from './data.js';
 import { input, axis, takeLook } from './input.js';
 
@@ -23,8 +27,10 @@ function noise2(seed) {
 }
 
 export class Surface {
-  constructor(renderer) {
+  constructor(renderer, progress, sound) {
     this.renderer = renderer;
+    this.progress = progress;
+    this.sound = sound;
     this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 6000);
     this.pos = new THREE.Vector3();
   }
@@ -118,31 +124,33 @@ export class Surface {
     this.sunDir = new THREE.Vector3(0.5, ph.locked ? 0.12 : 0.5, -0.7).normalize();
     const dome = new THREE.Mesh(new THREE.SphereGeometry(2500, 32, 24), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, transparent: true,
-      uniforms: { sky: { value: sky }, sunColor: { value: star }, sunDir: { value: this.sunDir }, air: { value: Math.min(1, ph.pressure * 2 + (known === 'Marte' ? 0.8 : 0)) }, time: { value: 0 }, clouds: { value: ph.water > 0.05 ? Math.min(1, ph.pressure) : 0 } },
+      uniforms: { sky: { value: sky }, sunColor: { value: star }, sunDir: { value: this.sunDir }, light: { value: 1 }, dusk: { value: 0 }, duskColor: { value: new THREE.Color() }, air: { value: Math.min(1, ph.pressure * 2 + (known === 'Marte' ? 0.8 : 0)) }, time: { value: 0 }, clouds: { value: ph.water > 0.05 ? Math.min(1, ph.pressure) : 0 } },
       vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: `
-        uniform vec3 sky, sunColor, sunDir; uniform float air, time, clouds; varying vec3 vD;
+        uniform vec3 sky, sunColor, sunDir; uniform float air, time, clouds, light, dusk; uniform vec3 duskColor; varying vec3 vD;
         float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
         float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
         void main(){
           vec3 d = normalize(vD); float up = max(d.y, 0.0);
-          vec3 c = mix(sky * 1.5 + vec3(0.04), sky * 0.42, pow(up, 0.55));
+          vec3 c = mix(sky * 1.5 + vec3(0.04) * light, sky * 0.42, pow(up, 0.55));
+          c = mix(c, duskColor, dusk * pow(1.0 - up, 4.0) * (0.45 + 0.55 * max(dot(d, sunDir), 0.0)));
           float s = max(dot(d, sunDir), 0.0);
-          c += sunColor * (pow(s, 8.0) * 0.22 + pow(s, 200.0) * 0.6);
+          c += sunColor * (pow(s, 8.0) * 0.22 + pow(s, 200.0) * 0.6) * smoothstep(-0.1, 0.05, sunDir.y);
           if (clouds > 0.0 && d.y > 0.02) {
             vec2 q = d.xz / (d.y + 0.12) * 1.6 + time * 0.008;
             float k = 0.0, a = 0.55; for (int i = 0; i < 5; i++) { k += a * n(q); q *= 2.13; a *= 0.5; }
-            c = mix(c, vec3(0.92) + sunColor * 0.12, smoothstep(0.55, 0.85, k) * clouds * smoothstep(0.02, 0.2, d.y));
+            vec3 cloud = mix((vec3(0.92) + sunColor * 0.12) * light, duskColor, dusk * 0.6);
+            c = mix(c, cloud, clamp(smoothstep(0.55, 0.85, k / max(clouds, 1.0)) * clouds + max(clouds - 1.0, 0.0) * 1.5, 0.0, 1.0) * smoothstep(0.02, 0.2, d.y));
           }
-          gl_FragColor = vec4(c, air);
+          gl_FragColor = vec4(c, air * mix(0.55, 1.0, light));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
     }));
     this.dome = dome;
     scene.background = new THREE.Color(0x02030a);
-    if (ph.pressure < 0.6) this.stars = starfield(2800), scene.add(this.stars);
-    else this.stars = null;
+    this.stars = starfield(2800);
+    scene.add(this.stars);
     dome.renderOrder = 1;
     scene.add(dome);
     if (!barren || known === 'Marte') scene.fog = new THREE.FogExp2(sky.clone().multiplyScalar(1.25), ph.pressure > 3 ? 0.012 : 0.0028 * Math.min(1.5, 0.5 + ph.pressure));
@@ -155,7 +163,8 @@ export class Surface {
     this.disc = disc;
     scene.add(disc);
 
-    scene.add(new THREE.HemisphereLight(barren ? 0x444a55 : sky.clone().lerp(new THREE.Color(0xffffff), 0.5), low.clone().multiplyScalar(0.6), barren ? 0.35 : 1.1));
+    const hemi = new THREE.HemisphereLight(barren ? 0x444a55 : sky.clone().lerp(new THREE.Color(0xffffff), 0.5), low.clone().multiplyScalar(0.6), barren ? 0.35 : 1.1);
+    scene.add(hemi);
     const sun = (this.sun = new THREE.DirectionalLight(star.clone().lerp(new THREE.Color(0xffffff), 0.5), ph.pressure > 3 ? 0.9 : 2.6));
     sun.castShadow = true;
     const touch = matchMedia('(pointer: coarse)').matches;
@@ -193,13 +202,19 @@ export class Surface {
     this.species = [];
     this.animals = [];
     this.plants(flora, r);
+    if (flora.some((f) => f.habitat !== 'mare')) this.meadow(flora, r);
     this.spawnAnimals(fauna, r);
+    this.weather = new Weather({ scene, planet, sky, dome, hemi, sun, disc, sunDir: this.sunDir });
+    this.outpost = new Outpost(this, this.progress, this.sound);
+    this.park();
     this.found = new Set();
     this.total = flora.length + fauna.length;
     this.speed = 0;
     this.vy = 0;
     this.time = 0;
-    this.card = null;
+    this.callTimer = 3;
+    this.cardTime = 0;
+    this.anim = { t: 0, length: 6, dir: 1 };
     $('#found').hidden = true;
     this.counter();
   }
@@ -262,6 +277,9 @@ export class Surface {
       if (h < low) { low = h; this.yaw = a; }
     }
     this.look = -0.06;
+    // qui resta parcheggiata l'astronave
+    const x = this.pos.x - Math.sin(this.yaw + 0.3) * 14, z = this.pos.z - Math.cos(this.yaw + 0.3) * 14;
+    this.pad = new THREE.Vector3(x, Math.max(this.height(x, z), this.sea) + 1.5, z);
   }
 
   plants(flora, r) {
@@ -270,7 +288,7 @@ export class Surface {
       const sea = s.habitat === 'mare';
       if (sea && (this.sea < -1e8 || this.frozen)) continue;
       const big = s.form === 'albero' || s.form === 'conifera' || s.form === 'fungo';
-      const n = Math.round((big ? 260 : s.form === 'erba' ? 1500 : 450) * (touch ? 0.55 : 1));
+      const n = Math.round((big ? 180 : s.form === 'erba' ? 1500 : 450) * (touch ? 0.55 : 1));
       const height = big ? THREE.MathUtils.clamp(s.height * 0.55, 3, 18) : THREE.MathUtils.clamp(s.height, 0.4, 2.2);
       const mesh = new THREE.InstancedMesh(plantGeometry(s), plantMaterial(), n);
       const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), spots = [];
@@ -284,7 +302,9 @@ export class Surface {
         const wet = y < this.sea + 0.3;
         if (sea ? !(y < this.sea - 0.8 && y > this.sea - 9) : wet) continue;
         if (s.habitat === 'riva' && this.sea > -1e8 && y > this.sea + 5) continue;
-        if (big && (this.noise2(x / 45, z / 45) < 0.4 || Math.hypot(x - this.pos.x, z - this.pos.z) < 7)) continue;
+        if (big && (this.noise2(x / 45, z / 45) < 0.4 || Math.hypot(x - this.pos.x, z - this.pos.z) < 11)) continue;
+        // spiazzo libero per l'astronave e tra lei e il giocatore
+        if (Math.hypot(x - this.pad.x, z - this.pad.z) < (big ? 13 : 5)) continue;
         const k = height * (0.65 + r() * 0.7);
         M.compose(new THREE.Vector3(x, y - 0.05, z), Q.setFromEuler(E.set((r() - 0.5) * 0.08, r() * 6.28, (r() - 0.5) * 0.08)), new THREE.Vector3(k, k, k));
         mesh.setMatrixAt(placed++, M);
@@ -297,6 +317,91 @@ export class Surface {
       this.scene.add(mesh);
       this.species.push({ data: s, spots, reach: big ? 9 : 4, plant: true });
     }
+  }
+
+  // erba e fiori attorno al punto di atterraggio
+  meadow(flora, r) {
+    const color = new THREE.Color((flora.find((f) => f.habitat !== 'mare') || flora[0]).color);
+    const blades = [];
+    for (let i = 0; i < 5; i++) {
+      const x = (i - 2) * 0.12, z = ((i * 7) % 5 - 2) * 0.1, h = 0.6 + (i % 3) * 0.2;
+      blades.push(x - 0.04, 0, z, x + 0.04, 0, z, x + (i - 2) * 0.1, h, z + 0.08);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(blades, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(blades.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const scatter = (mesh, size, paint) => {
+      const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
+      let n = 0;
+      for (let i = 0; i < mesh.count * 4 && n < mesh.count; i++) {
+        const d = Math.sqrt(r()) * 70, a = r() * 6.28, x = this.pos.x + Math.cos(a) * d, z = this.pos.z + Math.sin(a) * d, y = this.height(x, z);
+        if (y < this.sea + 0.5 || this.noise2(x / 45, z / 45) < 0.35) continue;
+        const k = size * (0.6 + r() * 0.8);
+        M.compose(new THREE.Vector3(x, y + (paint ? k * 3 : 0), z), Q.setFromAxisAngle(up, r() * 6.28), new THREE.Vector3(k, k, k));
+        mesh.setMatrixAt(n, M);
+        mesh.setColorAt(n, paint ? c.setHSL(r(), 0.75, 0.65) : c.copy(color).multiplyScalar(0.7 + r() * 0.6));
+        n++;
+      }
+      mesh.count = n;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      this.scene.add(mesh);
+    };
+    scatter(new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 1 }), touch ? 2500 : 6000), 0.45);
+    scatter(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 0.6 }), touch ? 200 : 500), 0.07, true);
+  }
+
+  park() {
+    const { ship, flames } = makeShip();
+    ship.scale.setScalar(2.2);
+    ship.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    this.ship = ship;
+    this.flames = flames;
+    ship.position.copy(this.pad);
+    ship.rotation.y = this.yaw + 1.9;
+    this.scene.add(ship);
+  }
+
+  takeoff(done) {
+    if (this.anim) return;
+    this.anim = { t: 0, length: 3, dir: -1, done };
+    this.sound?.jump();
+  }
+
+  // Discesa e partenza viste da fuori.
+  animate(dt) {
+    const a = this.anim;
+    a.t = Math.min(a.length, a.t + dt);
+    const k = a.dir > 0 ? 1 - a.t / a.length : a.t / a.length;
+    this.ship.position.copy(this.pad);
+    this.ship.position.y += 260 * k * k;
+    for (const f of this.flames) f.scale.setScalar(k > 0.001 ? 0.9 + Math.random() * 0.3 : 0.001);
+    const back = 16 + 14 * k, yaw = this.yaw + 0.35 * (1 - k);
+    this.camera.position.set(this.pad.x + Math.sin(yaw) * back, this.ship.position.y + 3 + 22 * k, this.pad.z + Math.cos(yaw) * back);
+    this.camera.position.y = Math.max(this.camera.position.y, this.height(this.camera.position.x, this.camera.position.z) + 2);
+    this.camera.lookAt(this.ship.position);
+    const fade = $('#fade');
+    fade.style.background = `#${this.sky.clone().lerp(new THREE.Color(a.dir > 0 ? 0xffa050 : 0x000008), 0.5).getHexString()}`;
+    fade.style.opacity = a.dir > 0 ? Math.max(0, 1 - a.t / 1.5) : Math.max(0, (a.t - 1.8) / 1.2);
+    if (a.t >= a.length) {
+      this.anim = null;
+      for (const f of this.flames) f.scale.setScalar(0.001);
+      fade.style.opacity = 0;
+      a.done?.();
+    }
+  }
+
+  ambience(dt) {
+    const ph = this.planet.physics, air = Math.min(1, ph.pressure);
+    const shore = this.sea > -1e8 && !this.frozen ? THREE.MathUtils.clamp(1 - (this.pos.y - this.sea - 1.7) / 14, 0, 1) : 0;
+    this.sound?.set({ wind: air * (0.35 + this.weather.rain * 0.5), waves: shore * air, rain: this.weather.snow ? 0 : this.weather.rain, engine: this.anim ? 0.9 : 0 });
+    if ((this.callTimer -= dt) > 0) return;
+    this.callTimer = 1.5 + Math.random() * 5;
+    const near = this.species.filter((s) => !s.plant).flatMap((s) => s.members.map((m) => [s.data, m.model.group.position.distanceTo(this.pos)])).filter(([, d]) => d < 45);
+    if (!near.length) return;
+    const [data, d] = near[Math.floor(Math.random() * near.length)];
+    this.sound?.call(data.medium, Math.min(3, data.size), 0.12 * (1 - d / 45) * air);
   }
 
   spawnAnimals(fauna, r) {
@@ -355,14 +460,21 @@ export class Surface {
   scan() {
     for (const s of this.species) {
       if (this.found.has(s.data.name)) continue;
+      const reach = s.reach * (1 + 0.6 * (this.progress?.level('scanner') || 0));
       const near = s.plant
-        ? s.spots.some(([x, z]) => Math.hypot(x - this.pos.x, z - this.pos.z) < s.reach * 0.6)
-        : s.members.some((m) => m.model.group.position.distanceTo(this.pos) < s.reach);
+        ? s.spots.some(([x, z]) => Math.hypot(x - this.pos.x, z - this.pos.z) < reach * 0.6)
+        : s.members.some((m) => m.model.group.position.distanceTo(this.pos) < reach);
       if (!near) continue;
       this.found.add(s.data.name);
-      const d = s.data;
+      const d = s.data, world = this.planet.name;
+      const known = this.progress?.data.species[`${world}/${d.name}`];
+      if (this.progress && !known) {
+        this.progress.discover(world, { name: d.name, text: s.plant ? `${d.form} · ${d.habitat}` : `${d.role} · ${d.medium}`, img: portrait(d, !!s.plant) });
+        this.progress.addMinerals(2);
+        this.sound?.discover();
+      }
       $('#found').hidden = false;
-      $('#found').innerHTML = `<small>Nuova specie scoperta</small><br><b>${d.name}</b><br>${s.plant ? `${d.form} · ${d.habitat}` : `${d.role} · ${d.medium}`}<br><small>${d.traits.slice(0, 2).join('; ')}</small>`;
+      $('#found').innerHTML = `<small>${known ? 'Già nel tuo diario' : 'Nuova specie scoperta'}</small><br><b>${d.name}</b><br>${s.plant ? `${d.form} · ${d.habitat}` : `${d.role} · ${d.medium}`}<br><small>${d.traits.slice(0, 2).join('; ')}</small>`;
       this.cardTime = 6;
       this.counter();
       break;
@@ -371,11 +483,30 @@ export class Surface {
 
   counter() {
     const { name, physics: ph } = this.planet;
-    $('#surfaceInfo').innerHTML = `<b>${name}</b> · ${Math.round(ph.temp)} °C · ${ph.gravity.toFixed(2)} g${this.total ? `<br>Specie scoperte ${this.found.size} / ${this.total}` : '<br>Nessuna forma di vita'}`;
+    $('#surfaceInfo').innerHTML = `<b>${name}</b> · ${Math.round(ph.temp)} °C · ${ph.gravity.toFixed(2)} g${this.total ? `<br>Specie scoperte ${this.found.size} / ${this.total}` : '<br>Nessuna forma di vita'}<br>Minerali ${this.progress?.data.minerals ?? 0}`;
   }
 
   update(dt) {
     this.time += dt;
+    const day = this.weather.update(dt, this.time, this.camera.position);
+    this.outpost.update(dt, this.time, day);
+    this.moveAnimals(dt);
+    this.ambience(dt);
+    if (this.anim) {
+      takeLook();
+      this.animate(dt);
+    } else this.walk(dt);
+    this.dome.position.copy(this.camera.position);
+    this.stars.position.copy(this.camera.position);
+    this.stars.visible = this.weather.light < 0.6 || this.planet.physics.pressure < 0.6;
+    this.disc.position.copy(this.sunDir).multiplyScalar(2000).add(this.camera.position);
+    this.sun.target.position.copy(this.pos);
+    this.sun.position.copy(this.pos).addScaledVector(this.sunDir, 160);
+    if (this.water?.material.normalMap) this.water.material.normalMap.offset.set(this.time * 0.02, this.time * 0.013);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  walk(dt) {
     const [lx, ly] = takeLook();
     this.yaw -= lx * 0.0045;
     this.look = THREE.MathUtils.clamp(this.look - ly * 0.004, -1.3, 1.3);
@@ -391,30 +522,22 @@ export class Surface {
     const ground = Math.max(this.height(this.pos.x, this.pos.z), this.frozen ? this.sea : this.sea - 0.9) + 1.7;
     const onGround = this.pos.y <= ground + 0.05;
     // il salto dipende dalla gravità del pianeta; tenendo premuto in alto si usa lo zaino a razzo
+    const pack = this.progress?.level('zaino') || 0;
     if (input.keys.Space || input.keys.jump) {
       if (onGround) this.vy = 5.5;
-      else this.vy = Math.min(9, this.vy + (this.gravity + 6) * dt);
+      else this.vy = Math.min(9 + 4 * pack, this.vy + (this.gravity + 6 + 3 * pack) * dt);
     }
     this.vy -= this.gravity * dt;
     this.pos.y += this.vy * dt;
     if (this.pos.y <= ground) { this.pos.y = ground; this.vy = 0; }
-    this.pos.y = Math.min(this.pos.y, ground + 45);
+    this.pos.y = Math.min(this.pos.y, ground + 45 + 40 * pack);
 
     const moving = Math.hypot(fwd, side) > 0.1 && onGround;
     this.camera.position.copy(this.pos);
     if (moving) this.camera.position.y += Math.sin(this.time * 9 * run ** 0.5) * 0.06;
     this.camera.rotation.set(this.look, this.yaw, 0, 'YXZ');
-    this.dome.position.copy(this.pos);
-    this.dome.material.uniforms.time.value = this.time;
-    this.stars?.position.copy(this.pos);
-    this.disc.position.copy(this.sunDir).multiplyScalar(2000).add(this.pos);
-    this.sun.target.position.copy(this.pos);
-    this.sun.position.copy(this.pos).addScaledVector(this.sunDir, 160);
-    if (this.water?.material.normalMap) this.water.material.normalMap.offset.set(this.time * 0.02, this.time * 0.013);
-    this.moveAnimals(dt);
     this.scan();
     if ((this.cardTime -= dt) < 0) $('#found').hidden = true;
-    this.renderer.render(this.scene, this.camera);
   }
 
   dispose() {
